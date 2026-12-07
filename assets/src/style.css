@@ -365,6 +365,8 @@
     -webkit-backdrop-filter: blur(6px);
     backdrop-filter: blur(6px);
     animation: ml-fade-in .2s var(--ml-ease-out, cubic-bezier(.23, 1, .32, 1));
+    /* Fades while the phone sheet is swiped down (set by sheet.ts; 0 where it doesn't inherit). */
+    opacity: calc(1 - var(--ml-sheet-progress, 0));
 }
 
 /* The page behind the open popup doesn't scroll. */
@@ -1493,6 +1495,34 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
         display: none;
     }
 
+    /* 6rem of surface under the sheet: an upward pull (capped by sheet.ts) or a springy return
+       never shows the page beneath its bottom edge. */
+    .golpilolz-media-library.ml-panel {
+        box-shadow: var(--ml-shadow), 0 6rem 0 var(--ml-surface);
+    }
+
+    /* The header is the drag handle (sheet.ts): the grabber says so, and the browser must not
+       scroll or zoom from it. */
+    .golpilolz-media-library .ml-header {
+        position: relative;
+        padding-top: .5rem;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        cursor: grab;
+    }
+
+    .golpilolz-media-library .ml-grabber {
+        position: absolute;
+        top: .375rem;
+        left: 50%;
+        width: 2.25rem;
+        height: .3125rem;
+        margin-left: -1.125rem;
+        border-radius: 62.4375rem;
+        background: var(--ml-fill-strong);
+    }
+
     .golpilolz-media-library .ml-breadcrumb {
         flex-basis: 100%;
     }
@@ -1531,6 +1561,13 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
 
     .golpilolz-media-library .ml-search-field {
         flex-basis: 100%;
+    }
+}
+
+/* Only the phone sheet has a grabber. */
+@media (min-width: 641px) {
+    .golpilolz-media-library .ml-grabber {
+        display: none;
     }
 }
 

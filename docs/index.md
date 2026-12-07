@@ -109,6 +109,9 @@ The widget renders a button opening the popup; folders and files are loaded from
 JSON route `golpilolz_media-library_folders` (`GET /media-library/folders`). Double-click a
 file (or, with `multiple`, select files and press ✓) to write its id to the hidden input.
 Double-click a folder to open it (a single tap on a touch screen).
+On a phone (≤ 640px) the popup is a bottom sheet: drag its header down, or flick it, to close it.
+The host page needs `<meta name="viewport" content="width=device-width, initial-scale=1">`, or
+phones lay it out at desktop width and get the centered panel instead.
 
 The popup doesn't load the whole library at once: it asks `GET /media-library/folders?files=0`
 for the folder tree only, then the files of each folder when it's opened, from

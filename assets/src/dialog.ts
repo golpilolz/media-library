@@ -23,13 +23,19 @@ export const showDialog = (dialog: HTMLDialogElement) => {
 }
 
 // Close with an exit animation: the "ml-closing" class plays it (CSS), then the dialog closes
-// and `done` runs. Right away when the dialog is already closed or nothing animates.
-export const closeDialog = (dialog: HTMLDialogElement, done?: () => void) => {
+// and `done` runs. Right away when the dialog is already closed, nothing animates, or
+// `animate` is false (a swipe already took the sheet off screen).
+export const closeDialog = (dialog: HTMLDialogElement, done?: () => void, animate = true) => {
     if (!dialog.open) {
         done?.()
         return
     }
     const generation = bump(dialog)
+    if (!animate) {
+        dialog.close()
+        done?.()
+        return
+    }
     dialog.classList.add('ml-closing')
     // The dialog's own animations only: a descendant's (the spinner) never ends.
     const animations = dialog.getAnimations().map(animation => animation.finished)

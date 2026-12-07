@@ -10,6 +10,7 @@ export const layoutTemplate = (upload: boolean): string => {
 
     return `
         <header class="ml-header">
+            <span class="ml-grabber" aria-hidden="true"></span>
             <h2 class="ml-heading">${LANG.title}</h2>
         </header>
         <div class="ml-toolbar">

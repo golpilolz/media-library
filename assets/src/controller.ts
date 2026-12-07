@@ -10,6 +10,7 @@ import {closeContextMenu, isContextMenuOpen, openContextMenu} from './context-me
 import {layoutTemplate, previewTemplate} from './templates.js'
 import {infoTemplate} from './info.js'
 import {createUploadZone, type UploadZone} from './upload.js'
+import {mountSheet, type Sheet} from './sheet.js'
 import {CROP_TYPES, cropTemplate, cropToBlob, isCroppable, mountCropper, type Cropper} from './crop.js'
 
 // The popup's Stimulus controller: state, rendering and actions. Markup and the
@@ -62,6 +63,9 @@ export default class extends Controller {
     private rendered = false
     private abort: AbortController | null = null
     private dropzone: UploadZone | null = null
+    private sheet: Sheet | null = null
+    // Set by a swipe that took the sheet off screen: close() then skips the exit animation.
+    private swiped = false
     // Bumped by every open()/close(): an open() whose await resumes after a newer
     // open() or a close() must stop, or it would re-render or attach a second Dropzone.
     private session = 0
@@ -97,6 +101,7 @@ export default class extends Controller {
         this.clearSearch()
 
         // A native modal <dialog>: top layer, inert page behind, focus kept inside, Escape = cancel.
+        this.sheet?.reset()
         showDialog(this.popupTarget)
         this.opened = true
         // Start on the grid rather than on the close button: Tab then goes through the tiles.
@@ -136,8 +141,10 @@ export default class extends Controller {
         this.closeContextMenu()
         this.clearAlerts()
         this.destroyDropzone()
+        this.sheet?.reset()
         // The focus goes back once the dialog is closed: the page is inert until then.
-        closeDialog(this.popupTarget, () => this.focusOpener())
+        closeDialog(this.popupTarget, () => this.focusOpener(), !this.swiped)
+        this.swiped = false
         this.dispatchEvent('closePopup')
     }
 
@@ -400,6 +407,14 @@ export default class extends Controller {
         this.find('.ml-zoom').addEventListener('click', event => closeDialog(event.currentTarget as HTMLDialogElement), {signal})
         closeOnCancel(this.find<HTMLDialogElement>('.ml-zoom'), signal)
         closeOnCancel(this.find<HTMLDialogElement>('.ml-dialog'), signal)
+        this.sheet = mountSheet(this.popupTarget, this.find('.ml-header'), {
+            signal,
+            onStart: () => this.closeContextMenu(),
+            onDismiss: () => {
+                this.swiped = true
+                this.close()
+            },
+        })
     }
 
     private teardown() {
@@ -407,6 +422,8 @@ export default class extends Controller {
         this.session++
         this.abort?.abort()
         this.abort = null
+        this.sheet?.reset()
+        this.sheet = null
         this.destroyDropzone()
         this.rendered = false
     }
