@@ -4,6 +4,56 @@ import type {DialogButton} from './types.js'
 import {LANG} from './lang.js'
 import {escapeHtml} from './utils.js'
 
+// Bumped by every showDialog()/closeDialog(): a close whose exit animation ends after the
+// dialog was reopened must not close it.
+const generations = new WeakMap<HTMLDialogElement, number>()
+const bump = (dialog: HTMLDialogElement): number => {
+    const generation = (generations.get(dialog) ?? 0) + 1
+    generations.set(dialog, generation)
+    return generation
+}
+
+// showModal(), also on a dialog still playing its exit animation (which is then dropped).
+export const showDialog = (dialog: HTMLDialogElement) => {
+    bump(dialog)
+    dialog.classList.remove('ml-closing')
+    if (!dialog.open) {
+        dialog.showModal()
+    }
+}
+
+// Close with an exit animation: the "ml-closing" class plays it (CSS), then the dialog closes
+// and `done` runs. Right away when the dialog is already closed or nothing animates.
+export const closeDialog = (dialog: HTMLDialogElement, done?: () => void) => {
+    if (!dialog.open) {
+        done?.()
+        return
+    }
+    const generation = bump(dialog)
+    dialog.classList.add('ml-closing')
+    // The dialog's own animations only: a descendant's (the spinner) never ends.
+    const animations = dialog.getAnimations().map(animation => animation.finished)
+    const timeout = new Promise(resolve => setTimeout(resolve, 600))
+    void Promise.race([Promise.allSettled(animations), timeout]).then(() => {
+        if (generations.get(dialog) !== generation) {
+            return
+        }
+        dialog.classList.remove('ml-closing')
+        dialog.close()
+        done?.()
+    })
+}
+
+// Escape on a nested dialog: animate its exit instead of the native instant close.
+export const closeOnCancel = (dialog: HTMLDialogElement, signal: AbortSignal) => {
+    dialog.addEventListener('cancel', event => {
+        if (event.target === dialog) {
+            event.preventDefault()
+            closeDialog(dialog)
+        }
+    }, {signal})
+}
+
 // Fill `dialog` and open it. A button's action may be async: it keeps the dialog open
 // (and shows the error's message) when it throws, or when it returns false.
 export const openDialog = (dialog: HTMLDialogElement, title: string, body: string, buttons: DialogButton[], className = '') => {
@@ -27,7 +77,7 @@ export const openDialog = (dialog: HTMLDialogElement, title: string, body: strin
             if (button.action && await button.action(dialog) === false) {
                 return
             }
-            dialog.close()
+            closeDialog(dialog)
         } catch (e) {
             error.textContent = e instanceof Error ? e.message : LANG.errorAction
             error.hidden = false
@@ -51,7 +101,7 @@ export const openDialog = (dialog: HTMLDialogElement, title: string, body: strin
         }
     })
 
-    dialog.showModal()
+    showDialog(dialog)
 }
 
 export const labelForm = (value = ''): string => `<label class="ml-label">${LANG.label}

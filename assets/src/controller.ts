@@ -5,7 +5,7 @@ import type {MediaFile, MediaFileInfo, MediaFolder, MenuItem, DialogButton} from
 import {LANG} from './lang.js'
 import {byName, escapeHtml, EVENT_PREFIX, extension, fileMeta, iconFor, isImage, ROOT} from './utils.js'
 import {fetchFileInfo, fetchFolderFiles, fetchJson, postJson, uploadFile, withQuery} from './api.js'
-import {labelForm, openDialog, readTitle} from './dialog.js'
+import {closeDialog, closeOnCancel, labelForm, openDialog, readTitle, showDialog} from './dialog.js'
 import {closeContextMenu, isContextMenuOpen, openContextMenu} from './context-menu.js'
 import {layoutTemplate, previewTemplate} from './templates.js'
 import {infoTemplate} from './info.js'
@@ -66,6 +66,10 @@ export default class extends Controller {
     // open() or a close() must stop, or it would re-render or attach a second Dropzone.
     private session = 0
     private opened = false
+    // Pointer of the last press in the popup ("touch": a tap opens a folder), and until when a
+    // dblclick is ignored (the second tap of a habitual double tap lands in the opened folder).
+    private lastPointerType = ''
+    private ignoreDblClickUntil = 0
     // Per-folder file loading: requests in flight, and folders whose last load failed.
     private loadingFiles = new WeakMap<MediaFolder, Promise<void>>()
     private failedFiles = new WeakSet<MediaFolder>()
@@ -93,9 +97,7 @@ export default class extends Controller {
         this.clearSearch()
 
         // A native modal <dialog>: top layer, inert page behind, focus kept inside, Escape = cancel.
-        if (!this.popupTarget.open) {
-            this.popupTarget.showModal()
-        }
+        showDialog(this.popupTarget)
         this.opened = true
         // Start on the grid rather than on the close button: Tab then goes through the tiles.
         this.find('.ml-content').focus({preventScroll: true})
@@ -134,10 +136,8 @@ export default class extends Controller {
         this.closeContextMenu()
         this.clearAlerts()
         this.destroyDropzone()
-        if (this.popupTarget.open) {
-            this.popupTarget.close()
-        }
-        this.focusOpener()
+        // The focus goes back once the dialog is closed: the page is inert until then.
+        closeDialog(this.popupTarget, () => this.focusOpener())
         this.dispatchEvent('closePopup')
     }
 
@@ -340,6 +340,7 @@ export default class extends Controller {
         const signal = this.abort.signal
         const root = this.contentTarget
 
+        root.addEventListener('pointerdown', event => this.lastPointerType = (event as PointerEvent).pointerType, {signal})
         root.addEventListener('click', event => this.onClick(event as MouseEvent), {signal})
         root.addEventListener('dblclick', event => this.onDblClick(event as MouseEvent), {signal})
         root.addEventListener('contextmenu', event => this.onContextMenu(event as MouseEvent), {signal})
@@ -396,7 +397,9 @@ export default class extends Controller {
             }
         }, {signal})
         this.find('.ml-content').addEventListener('scroll', () => this.closeContextMenu(), {signal})
-        this.find('.ml-zoom').addEventListener('click', event => (event.currentTarget as HTMLDialogElement).close(), {signal})
+        this.find('.ml-zoom').addEventListener('click', event => closeDialog(event.currentTarget as HTMLDialogElement), {signal})
+        closeOnCancel(this.find<HTMLDialogElement>('.ml-zoom'), signal)
+        closeOnCancel(this.find<HTMLDialogElement>('.ml-dialog'), signal)
     }
 
     private teardown() {
@@ -463,6 +466,12 @@ export default class extends Controller {
         const folder = target.closest<HTMLElement>('.ml-folder')
         const file = target.closest<HTMLElement>('.ml-file')
 
+        // Touch: a tap opens the folder, as in iOS Files (detail 0: a keyboard click, Space).
+        if (folder && event.detail > 0 && this.lastPointerType === 'touch') {
+            this.ignoreDblClickUntil = event.timeStamp + 500
+            this.navigate(Number(folder.dataset.folderId))
+            return
+        }
         if (folder) {
             this.highlight(folder)
             this.highlightedFolderId = Number(folder.dataset.folderId)
@@ -477,6 +486,9 @@ export default class extends Controller {
     }
 
     private onDblClick(event: MouseEvent) {
+        if (event.timeStamp < this.ignoreDblClickUntil) {
+            return
+        }
         const target = event.target as HTMLElement
         const folder = target.closest<HTMLElement>('.ml-content .ml-folder')
         const file = target.closest<HTMLElement>('.ml-content .ml-file')
@@ -607,7 +619,7 @@ export default class extends Controller {
         }
         const dialog = this.find<HTMLDialogElement>('.ml-zoom')
         dialog.querySelector('img').src = file.url
-        dialog.showModal()
+        showDialog(dialog)
     }
 
     // ---- Selection / form value -----------------------------------------

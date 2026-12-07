@@ -108,6 +108,7 @@ $builder->add('file', GolpilolzMediaLibrarySingleType::class, [
 The widget renders a button opening the popup; folders and files are loaded from the
 JSON route `golpilolz_media-library_folders` (`GET /media-library/folders`). Double-click a
 file (or, with `multiple`, select files and press ✓) to write its id to the hidden input.
+Double-click a folder to open it (a single tap on a touch screen).
 
 The popup doesn't load the whole library at once: it asks `GET /media-library/folders?files=0`
 for the folder tree only, then the files of each folder when it's opened, from

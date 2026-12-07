@@ -1621,6 +1621,86 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
     }
 }
 
+/* ---- Exit: the "ml-closing" class (closeDialog()) plays these before the dialog closes. Shorter
+   than the entrances, along the same path. ---- */
+
+.golpilolz-media-library.ml-panel.ml-closing {
+    animation: ml-panel-out .2s var(--ml-ease-out) forwards;
+    pointer-events: none;
+}
+
+.golpilolz-media-library.ml-panel.ml-closing::backdrop {
+    animation: ml-fade-out .2s var(--ml-ease-out, cubic-bezier(.23, 1, .32, 1)) forwards;
+}
+
+.golpilolz-media-library .ml-dialog.ml-closing {
+    animation: ml-dialog-out .15s var(--ml-ease-out) forwards;
+    pointer-events: none;
+}
+
+.golpilolz-media-library .ml-zoom.ml-closing {
+    animation: ml-zoom-out .15s var(--ml-ease-out) forwards;
+    pointer-events: none;
+}
+
+.golpilolz-media-library .ml-dialog.ml-closing::backdrop,
+.golpilolz-media-library .ml-zoom.ml-closing::backdrop {
+    animation: ml-fade-out .15s var(--ml-ease-out, cubic-bezier(.23, 1, .32, 1)) forwards;
+}
+
+@media (max-width: 640px) {
+    .golpilolz-media-library.ml-panel.ml-closing {
+        animation: ml-sheet-out .3s var(--ml-ease-drawer) forwards;
+    }
+}
+
+@supports selector(:popover-open) {
+    .golpilolz-media-library.ml-panel.ml-closing {
+        animation-name: ml-panel-fall;
+    }
+
+    @media (max-width: 640px) {
+        .golpilolz-media-library.ml-panel.ml-closing {
+            animation-name: ml-sheet-fall;
+        }
+    }
+}
+
+@keyframes ml-panel-fall {
+    from { opacity: 1; transform: none; }
+    to { opacity: 0; transform: translateY(.75rem) scale(.98); }
+}
+
+@keyframes ml-sheet-fall {
+    from { transform: none; }
+    to { transform: translateY(100%); }
+}
+
+@keyframes ml-panel-out {
+    from { opacity: 1; top: 0; bottom: 0; }
+    to { opacity: 0; top: .75rem; bottom: -.75rem; }
+}
+
+@keyframes ml-sheet-out {
+    from { bottom: 0; }
+    to { bottom: -92dvh; }
+}
+
+@keyframes ml-fade-out {
+    from { opacity: 1; }
+    to { opacity: 0; }
+}
+
+@keyframes ml-dialog-out {
+    from { opacity: 1; transform: scale(1); }
+    to { opacity: 0; transform: scale(.96); }
+}
+
+@keyframes ml-zoom-out {
+    from { opacity: 1; transform: scale(1); }
+    to { opacity: 0; transform: scale(.96); }
+}
+
 @keyframes ml-panel-rise {
     from { opacity: 0; transform: translateY(1.5rem) scale(.98); }
     to { opacity: 1; transform: none; }
@@ -1672,8 +1752,12 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
 
 @media (prefers-reduced-motion: reduce) {
     .golpilolz-media-library.ml-panel::backdrop,
+    .golpilolz-media-library .ml-dialog::backdrop,
+    .golpilolz-media-library .ml-zoom::backdrop,
     .golpilolz-media-library,
-    .golpilolz-media-library * {
+    .golpilolz-media-library *,
+    .golpilolz-media-library-widget,
+    .golpilolz-media-library-widget * {
         animation-duration: .01ms !important;
         transition-duration: .01ms !important;
     }
@@ -1685,5 +1769,86 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
     /* An infinite alternate animation at .01ms would flip its opacity every frame. */
     .golpilolz-media-library .ml-info-pending {
         animation: none !important;
+    }
+}
+
+/* ---- Reduced transparency: solid surfaces, no blur ---- */
+
+@media (prefers-reduced-transparency: reduce) {
+    .golpilolz-media-library,
+    .golpilolz-media-library-widget {
+        --ml-menu: var(--ml-surface);
+        --ml-toast: #1d1d1f;
+    }
+
+    .golpilolz-media-library.ml-panel::backdrop {
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+
+    .golpilolz-media-library .ml-context-menu {
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+
+    .golpilolz-media-library-widget .ml-preview-remove {
+        background: #1d1d1f;
+    }
+}
+
+@media (prefers-reduced-transparency: reduce) and (prefers-color-scheme: dark) {
+    .golpilolz-media-library,
+    .golpilolz-media-library-widget {
+        --ml-toast: #3a3a3c;
+    }
+}
+
+/* ---- Increased contrast: darker secondary text and separators, outlined controls ---- */
+
+@media (prefers-contrast: more) {
+    .golpilolz-media-library,
+    .golpilolz-media-library-widget {
+        --ml-text-secondary: #3a3a3c;
+        --ml-fill: rgba(118, 118, 128, .2);
+        --ml-fill-strong: rgba(118, 118, 128, .32);
+        --ml-hover: rgba(0, 0, 0, .08);
+        --ml-separator: rgba(60, 60, 67, .55);
+        --ml-menu: var(--ml-surface);
+    }
+
+    .golpilolz-media-library .ml-context-menu {
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, .2), 0 0 0 1px var(--ml-separator);
+    }
+
+    /* Filled controls get an edge: a gray fill alone barely shows. Inset rings keep their size. */
+    .golpilolz-media-library-widget .ml-field-btn,
+    .golpilolz-media-library .ml-btn:not(.ml-btn-primary):not(.ml-btn-danger),
+    .golpilolz-media-library .ml-icon-btn,
+    .golpilolz-media-library .ml-segmented,
+    .golpilolz-media-library .ml-close,
+    .golpilolz-media-library .ml-search {
+        box-shadow: inset 0 0 0 1px var(--ml-separator);
+    }
+
+    .golpilolz-media-library .ml-segment.active {
+        box-shadow: inset 0 0 0 1px var(--ml-text-secondary);
+    }
+
+    .golpilolz-media-library-widget .ml-field-empty,
+    .golpilolz-media-library-widget .ml-field-add {
+        border-color: var(--ml-text-secondary);
+    }
+}
+
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+    .golpilolz-media-library,
+    .golpilolz-media-library-widget {
+        --ml-text-secondary: #c7c7cc;
+        --ml-fill: rgba(118, 118, 128, .36);
+        --ml-fill-strong: rgba(118, 118, 128, .5);
+        --ml-hover: rgba(255, 255, 255, .12);
+        --ml-separator: rgba(235, 235, 245, .45);
     }
 }
