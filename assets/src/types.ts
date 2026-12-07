@@ -46,4 +46,6 @@ export interface CropRect {
 export interface MenuItem {
     label: string
     action: () => void
+    // Destructive (delete): red, after a separator, last in the menu.
+    danger?: boolean
 }

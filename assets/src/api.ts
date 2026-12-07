@@ -1,5 +1,11 @@
 // Calls to the bundle's endpoints. They answer {"result": "success", …}; anything else
-// (or an HTTP error) rejects with the server message, or the HTTP status.
+// (or an HTTP error) rejects with an HttpError: the server message, or the HTTP status.
+
+export class HttpError extends Error {
+    constructor(message: string, readonly status: number) {
+        super(message)
+    }
+}
 
 import type {MediaFile, MediaFileInfo} from './types.js'
 
@@ -7,7 +13,7 @@ const send = async (url: string, init: RequestInit): Promise<any> => {
     const response = await fetch(url, init)
     const json = await response.json().catch(() => null)
     if (!response.ok || json?.result !== 'success') {
-        throw new Error(json?.message ?? `HTTP ${response.status}`)
+        throw new HttpError(json?.message ?? `HTTP ${response.status}`, response.status)
     }
     return json
 }

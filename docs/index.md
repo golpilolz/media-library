@@ -143,7 +143,7 @@ a deleted file; renaming it updates the field's preview. Both find the preview t
 
 Right-click in the file grid (or press the ContextMenu key / Shift+F10 on a tile, or use the "…"
 "Actions" button of the toolbar, which works on touch screens) for: enlarge (images) / show the
-informations of / rename / crop / move / delete a file, open / rename a folder, create a folder.
+informations of / rename / crop / move / delete (in red, after a separator) a file, open / rename a folder, create a folder.
 The "Actions" button acts on the selected file, else the highlighted folder, else the current
 folder. On touch screens the toolbar drops its "open folder" and "enlarge" buttons (no tooltip
 explains them there): a tap opens a folder, and "enlarge" is in an image's menu. The popup has
@@ -292,9 +292,10 @@ The checks the controller does itself respond with `{"result": "error", "message
 an unknown file or folder (400), a deleted file still in use (409), an extension outside
 `allowed_extensions` (415), and a file that can't be moved to `upload_dir` (500).
 
-The popup only tells success from failure: on any error it shows its own message
+The popup mostly tells success from failure: on an error it shows its own message
 ("Erreur lors de la création du dossier", "Erreur lors de l'envoi du fichier", "Erreur lors du
-renommage du fichier"…) and logs the details to the console.
+renommage du fichier"…) and logs the details to the console. The exception is a delete answered
+with a 409: it says the file is used elsewhere and must be removed from there first.
 
 A listener persists a change itself by passing a promise to `event.detail.respondWith()`:
 the bundle's endpoint is then not called, and the popup waits for the promise. If it rejects,

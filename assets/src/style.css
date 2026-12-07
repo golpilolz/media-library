@@ -560,7 +560,7 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
 }
 
 @media (hover: hover) {
-    .golpilolz-media-library .ml-icon-btn:hover,
+    .golpilolz-media-library .ml-icon-btn:not(:disabled):hover,
     .golpilolz-media-library .ml-segment:not(.active):hover {
         background: var(--ml-fill);
         color: var(--ml-text);
@@ -748,7 +748,7 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
 
 .golpilolz-media-library .ml-item:active,
 .golpilolz-media-library .ml-btn:not(:disabled):active,
-.golpilolz-media-library .ml-icon-btn:active,
+.golpilolz-media-library .ml-icon-btn:not(:disabled):active,
 .golpilolz-media-library .ml-segment:active,
 .golpilolz-media-library .ml-close:active,
 .golpilolz-media-library-widget .ml-field-add:active {
@@ -924,6 +924,17 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
     font-size: .8125rem;
 }
 
+.golpilolz-media-library .ml-empty-action {
+    margin: 1rem 0 .25rem;
+}
+
+/* Dragging files needs a mouse (or a trackpad). */
+@media (hover: none) {
+    .golpilolz-media-library .ml-empty-hint--drop {
+        display: none;
+    }
+}
+
 /* ---- Upload previews (Dropzone) ---- */
 
 .golpilolz-media-library .ml-infos {
@@ -1047,7 +1058,8 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
     }
 }
 
-.golpilolz-media-library .ml-btn:disabled {
+.golpilolz-media-library .ml-btn:disabled,
+.golpilolz-media-library .ml-icon-btn:disabled {
     opacity: .4;
     cursor: default;
 }
@@ -1166,6 +1178,31 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
     }
 }
 
+/* Destructive items: red, set apart by a separator (last in the menu). */
+.golpilolz-media-library .ml-context-separator {
+    height: 1px;
+    margin: .25rem .625rem;
+    border: none;
+    background: var(--ml-separator);
+}
+
+.golpilolz-media-library .ml-context-item--danger {
+    color: var(--ml-danger);
+}
+
+.golpilolz-media-library .ml-context-item--danger:focus-visible,
+.golpilolz-media-library .ml-context-item--danger:active {
+    background: var(--ml-danger-fill);
+    color: #fff;
+}
+
+@media (hover: hover) {
+    .golpilolz-media-library .ml-context-item--danger:hover {
+        background: var(--ml-danger-fill);
+        color: #fff;
+    }
+}
+
 /* ---- Dialogs ---- */
 
 .golpilolz-media-library .ml-dialog {
@@ -1204,6 +1241,12 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
 
 .golpilolz-media-library .ml-dialog-body p {
     margin: 0;
+}
+
+.golpilolz-media-library .ml-dialog-body .ml-dialog-note {
+    margin-top: .5rem;
+    color: var(--ml-text-secondary);
+    font-size: .8125rem;
 }
 
 .golpilolz-media-library .ml-dialog-error {

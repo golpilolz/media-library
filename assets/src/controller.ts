@@ -4,7 +4,7 @@ import {Controller} from '@hotwired/stimulus';
 import type {MediaFile, MediaFileInfo, MediaFolder, MenuItem, DialogButton} from './types.js'
 import {LANG} from './lang.js'
 import {byName, escapeHtml, EVENT_PREFIX, extension, fileMeta, iconFor, isImage, ROOT} from './utils.js'
-import {fetchFileInfo, fetchFolderFiles, fetchJson, postJson, uploadFile, withQuery} from './api.js'
+import {fetchFileInfo, fetchFolderFiles, fetchJson, HttpError, postJson, uploadFile, withQuery} from './api.js'
 import {closeDialog, closeOnCancel, labelForm, openDialog, readTitle, showDialog} from './dialog.js'
 import {closeContextMenu, isContextMenuOpen, openContextMenu} from './context-menu.js'
 import {layoutTemplate, previewTemplate} from './templates.js'
@@ -212,9 +212,37 @@ export default class extends Controller {
     // ---- Rendering -------------------------------------------------------
 
     private render() {
+        this.renderUploadButton()
         this.renderTree()
         this.renderBreadcrumb()
         this.renderContent()
+    }
+
+    // A file needs a folder: at the root the button is disabled (and says why) instead of failing.
+    // Under "Ce dossier est vide": what can be done here. Upload has a visible button (the
+    // toolbar's is an icon whose name is only a tooltip, absent on touch screens), and the drag
+    // hint only shows where there's a mouse to drag with. At the root, which can't hold files,
+    // the way forward is a folder.
+    private emptyActions(): string {
+        const upload = this.uploadUrlValue !== ''
+        if (this.activeFolderId === ROOT) {
+            return `${upload ? `<p class="ml-empty-hint">${LANG.emptyRoot}</p>` : ''}
+                <button type="button" class="ml-btn ml-btn-primary ml-empty-action" data-ml-action="new-folder">${LANG.newFolder}</button>`
+        }
+        if (!upload) {
+            return ''
+        }
+        return `<button type="button" class="ml-btn ml-btn-primary ml-empty-action" data-ml-action="upload">${LANG.upload}</button>
+            <p class="ml-empty-hint ml-empty-hint--drop">${LANG.emptyFolderDrop}</p>`
+    }
+
+    private renderUploadButton() {
+        const button = this.contentTarget.querySelector<HTMLButtonElement>('[data-ml-action="upload"]')
+        if (button) {
+            const root = this.activeFolderId === ROOT
+            button.disabled = root
+            button.title = root ? LANG.uploadRootDisabled : LANG.upload
+        }
     }
 
     private renderBreadcrumb() {
@@ -312,7 +340,7 @@ export default class extends Controller {
             content.innerHTML = `<div class="ml-empty">
                 <span class="ml-empty-icon icon-folder-open" aria-hidden="true"></span>
                 <p class="ml-empty-title">${LANG.emptyFolder}</p>
-                ${this.uploadUrlValue !== '' && this.activeFolderId !== ROOT ? `<p class="ml-empty-hint">${LANG.emptyFolderUpload}</p>` : ''}
+                ${this.emptyActions()}
             </div>`
             this.updateFooter()
             return
@@ -458,6 +486,9 @@ export default class extends Controller {
             }
             case 'upload':
                 this.pickFiles()
+                return
+            case 'new-folder':
+                this.addFolder()
                 return
             case 'retry':
                 void this.loadFiles(this.activeFolderId)
@@ -761,7 +792,7 @@ export default class extends Controller {
                 {label: LANG.rename, action: () => this.renameFile(file)},
                 ...(isCroppable(file) ? [{label: LANG.crop, action: () => this.cropFile(file)}] : []),
                 {label: LANG.move, action: () => this.moveFile(file)},
-                {label: LANG.delete, action: () => this.deleteFile(file)},
+                {label: LANG.delete, action: () => this.deleteFile(file), danger: true},
             ]
         } else {
             items = [{label: LANG.newFolder, action: () => this.addFolder()}]
@@ -814,11 +845,12 @@ export default class extends Controller {
                     await this.persist('rename-file', {file, name}, this.renameFileUrlValue, {file: file.id, name}, LANG.errorRenameFile)
                     file.name = name
                     this.renamePreview(file.id, name)
+                    // No toast: the new name is on screen.
                     this.renderContent()
-                    this.alert(LANG.successRenameFile)
                 },
             },
         ])
+        this.selectName(file.name)
     }
 
     private renameFolder(folder: MediaFolder) {
@@ -830,10 +862,18 @@ export default class extends Controller {
                     await this.persist('rename-folder', {folder, name}, this.renameFolderUrlValue, {folder: folder.id, name}, LANG.errorRenameFolder)
                     folder.name = name
                     this.render()
-                    this.alert(LANG.successRenameFolder)
                 },
             },
         ])
+        this.selectName(folder.name)
+    }
+
+    // As in the Finder: the name is selected without its extension, ready to be typed over.
+    private selectName(name: string) {
+        const input = this.find<HTMLInputElement>('.ml-dialog [name="title"]')
+        const dot = name.lastIndexOf('.')
+        input.focus()
+        input.setSelectionRange(0, dot > 0 ? dot : name.length)
     }
 
     private addFolder() {
@@ -907,7 +947,8 @@ export default class extends Controller {
                         target.files = [...target.files, file]
                     }
                     this.renderContent()
-                    this.alert(LANG.successMoveFile)
+                    // Unlike a rename, the result isn't on screen: the file left this folder.
+                    this.alert(LANG.successMoveFile(target.name))
                 },
             },
         ])
@@ -916,7 +957,8 @@ export default class extends Controller {
     // Dispatch the event, then persist the change with the bundle endpoint `url` (POST JSON `body`)
     // when no listener answered. An empty url means the change only lives in the popup.
     // A listener's rejection is shown as is; an endpoint failure is logged and shown as `errorMessage`.
-    private async persist(event: string, detail: object, url: string, body: object, errorMessage: string): Promise<void> {
+    // `messages`: the error shown for an HTTP status (e.g. 409), instead of `errorMessage`.
+    private async persist(event: string, detail: object, url: string, body: object, errorMessage: string, messages: Record<number, string> = {}): Promise<void> {
         let answered = false
         await this.emit(event, detail, () => answered = true)
         if (answered || url === '') {
@@ -926,16 +968,19 @@ export default class extends Controller {
             await postJson(url, body, this.csrfTokenValue)
         } catch (error) {
             console.error(error)
-            throw new Error(errorMessage)
+            throw new Error((error instanceof HttpError && messages[error.status]) || errorMessage)
         }
     }
 
     private deleteFile(file: MediaFile) {
-        this.dialog(LANG.titleDeleteFile, `<p>${LANG.confirmDeleteFile} <strong>${escapeHtml(file.name)}</strong></p>`, [
+        // Warn before the problem: the field loses a file it shows.
+        const inField = this.inputValues().includes(file.id)
+        this.dialog(LANG.titleDeleteFile(file.name), `<p>${LANG.confirmDeleteFile}</p>${inField ? `<p class="ml-dialog-note">${LANG.confirmDeleteSelected}</p>` : ''}`, [
             {label: LANG.cancel},
             {
                 label: LANG.delete, className: 'ml-btn-danger', action: async () => {
-                    await this.persist('delete-file', {file}, this.deleteFileUrlValue, {file: file.id}, LANG.errorDeleteFile)
+                    // 409: a foreign key still references the File (see the controller).
+                    await this.persist('delete-file', {file}, this.deleteFileUrlValue, {file: file.id}, LANG.errorDeleteFile, {409: LANG.errorFileInUse})
                     const folder = this.getFileFolder(file.id)
                     if (folder) {
                         folder.files = folder.files.filter(other => other.id !== file.id)
@@ -1074,7 +1119,10 @@ export default class extends Controller {
                     folder.files = [...folder.files, file]
                     this.renderContent()
                 }
-                this.alert(LANG.successUploadFile)
+                // Only when the new tile isn't on screen (dropped on a folder's tile).
+                if (parent !== this.activeFolderId) {
+                    this.alert(LANG.successUploadFile(folder?.name ?? ''))
+                }
             },
             onError: message => this.alert(message, 'danger'),
         }) ?? this.dropzone
