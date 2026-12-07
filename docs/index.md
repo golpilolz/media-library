@@ -142,9 +142,11 @@ a deleted file; renaming it updates the field's preview. Both find the preview t
 `data-file-id` attribute of `.ml-preview-item`: keep it in a theme's own widget markup.
 
 Right-click in the file grid (or press the ContextMenu key / Shift+F10 on a tile, or use the "…"
-"Actions" button of the toolbar, which works on touch screens) for: show the informations of /
-rename / crop / move / delete a file, rename a folder, create a folder. The "Actions" button
-acts on the selected file, else the highlighted folder, else the current folder. The popup has
+"Actions" button of the toolbar, which works on touch screens) for: enlarge (images) / show the
+informations of / rename / crop / move / delete a file, open / rename a folder, create a folder.
+The "Actions" button acts on the selected file, else the highlighted folder, else the current
+folder. On touch screens the toolbar drops its "open folder" and "enlarge" buttons (no tooltip
+explains them there): a tap opens a folder, and "enlarge" is in an image's menu. The popup has
 no jQuery and no CSS framework dependency (native `<dialog>`).
 
 ### Strings

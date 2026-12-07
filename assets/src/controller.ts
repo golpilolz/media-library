@@ -628,9 +628,8 @@ export default class extends Controller {
         }
     }
 
-    private zoom() {
-        const id = [...this.selectedFileIds][0]
-        const file = id === undefined ? undefined : this.getFile(id)
+    // The given file (its Actions menu), else the first selected one (toolbar button).
+    private zoom(file: MediaFile | undefined = this.getFile([...this.selectedFileIds][0])) {
         if (!file || !isImage(file)) {
             return
         }
@@ -750,10 +749,14 @@ export default class extends Controller {
         let items: MenuItem[]
         if (item?.matches('.ml-folder')) {
             const folder = this.getFolder(Number(item.dataset.folderId))
-            items = [{label: LANG.rename, action: () => this.renameFolder(folder)}]
+            items = [
+                {label: LANG.openFolder, action: () => this.navigate(folder.id)},
+                {label: LANG.rename, action: () => this.renameFolder(folder)},
+            ]
         } else if (item?.matches('.ml-file')) {
             const file = this.getFile(Number(item.dataset.fileId))
             items = [
+                ...(isImage(file) ? [{label: LANG.zoom, action: () => this.zoom(file)}] : []),
                 {label: LANG.info, action: () => this.fileInfo(file)},
                 {label: LANG.rename, action: () => this.renameFile(file)},
                 ...(isCroppable(file) ? [{label: LANG.crop, action: () => this.cropFile(file)}] : []),

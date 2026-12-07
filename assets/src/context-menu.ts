@@ -63,8 +63,13 @@ export const openContextMenu = (menu: HTMLElement, items: MenuItem[], x: number,
     // Keep the menu inside the viewport.
     const {innerWidth, innerHeight} = window
     const {width, height} = menu.getBoundingClientRect()
-    menu.style.left = `${Math.max(4, Math.min(x, innerWidth - width - 4))}px`
-    menu.style.top = `${Math.max(4, Math.min(y, innerHeight - height - 4))}px`
+    const left = Math.max(4, Math.min(x, innerWidth - width - 4))
+    const top = Math.max(4, Math.min(y, innerHeight - height - 4))
+    menu.style.left = `${left}px`
+    menu.style.top = `${top}px`
+    // The entrance grows from the pointer (or the button), even when the menu was pushed back
+    // inside the viewport.
+    menu.style.transformOrigin = `${x - left}px ${y - top}px`
     buttons[0]?.focus()
 }
 
