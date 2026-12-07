@@ -48,4 +48,6 @@ export interface MenuItem {
     action: () => void
     // Destructive (delete): red, after a separator, last in the menu.
     danger?: boolean
+    // A choice among several (sort order): a radio item, checked or not.
+    checked?: boolean
 }

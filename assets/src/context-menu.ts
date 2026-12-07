@@ -20,7 +20,7 @@ export const openContextMenu = (menu: HTMLElement, items: MenuItem[], x: number,
     }
     menu.innerHTML = items.map((item, index) =>
         (item.danger && index > 0 ? '<hr class="ml-context-separator">' : '')
-        + `<button type="button" role="menuitem" class="ml-context-item${item.danger ? ' ml-context-item--danger' : ''}" data-index="${index}" tabindex="-1">${escapeHtml(item.label)}</button>`).join('')
+        + `<button type="button" role="${item.checked === undefined ? 'menuitem' : 'menuitemradio'}"${item.checked === undefined ? '' : ` aria-checked="${item.checked}"`} class="ml-context-item${item.danger ? ' ml-context-item--danger' : ''}${item.checked === undefined ? '' : ' ml-context-item--radio'}" data-index="${index}" tabindex="-1">${escapeHtml(item.label)}</button>`).join('')
     const buttons = [...menu.querySelectorAll<HTMLButtonElement>('.ml-context-item')]
     buttons.forEach(button => {
         button.addEventListener('click', () => {

@@ -481,8 +481,8 @@ export default class extends Controller {
             }
         }, {signal})
         document.addEventListener('click', event => {
-            // The "Actions" button opens the menu: this same click must not close it.
-            if (!(event.target as HTMLElement).closest('.ml-context-menu, [data-ml-action="actions"]')) {
+            // The "Actions" and sort buttons open the menu: this same click must not close it.
+            if (!(event.target as HTMLElement).closest('.ml-context-menu, [data-ml-action="actions"], [data-ml-action="sort"]')) {
                 this.closeContextMenu()
             }
         }, {signal})
@@ -535,15 +535,15 @@ export default class extends Controller {
         const folderId = Number(target.closest<HTMLElement>('[data-folder-id]')?.dataset.folderId)
 
         switch (action) {
-            case 'sort-asc':
-            case 'sort-desc':
-                this.sortAsc = action === 'sort-asc'
-                this.findAll('[data-ml-action^="sort-"]').forEach(button => {
-                    button.classList.toggle('active', button.dataset.mlAction === action)
-                    button.setAttribute('aria-pressed', String(button.dataset.mlAction === action))
-                })
-                this.renderContent()
+            case 'sort': {
+                // One button with a menu: a rarely changed setting doesn't need two toolbar slots.
+                const {left, bottom} = target.closest('[data-ml-action]').getBoundingClientRect()
+                openContextMenu(this.find('.ml-context-menu'), [
+                    {label: LANG.sortAsc, checked: this.sortAsc, action: () => this.setSort(true)},
+                    {label: LANG.sortDesc, checked: !this.sortAsc, action: () => this.setSort(false)},
+                ], left, bottom + 4)
                 return
+            }
             case 'open-folder':
                 if (this.highlightedFolderId !== null) {
                     this.navigate(this.highlightedFolderId)
@@ -830,6 +830,17 @@ export default class extends Controller {
             const count = this.inputValues().length
             this.countTarget.textContent = LANG.fileCount(count)
         }
+    }
+
+    // The sort button shows the current order (icon and label).
+    private setSort(asc: boolean) {
+        this.sortAsc = asc
+        const button = this.find('[data-ml-action="sort"]')
+        const label = LANG.sortButton(asc ? LANG.sortAsc : LANG.sortDesc)
+        button.title = label
+        button.setAttribute('aria-label', label)
+        button.querySelector('span').className = asc ? 'icon-sort-alpha-asc' : 'icon-sort-alpha-desc'
+        this.renderContent()
     }
 
     // ---- Context menu ----------------------------------------------------

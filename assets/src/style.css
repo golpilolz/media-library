@@ -681,7 +681,7 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
 .golpilolz-media-library .ml-tree-item > ul {
     display: none;
     flex-basis: 100%;
-    padding-left: .875rem;
+    padding-left: 1.125rem;
 }
 
 .golpilolz-media-library .ml-tree-item.open > ul {
@@ -1224,6 +1224,19 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
     }
 }
 
+/* Radio items (sort order): a check in a leading gutter, as in a macOS menu. */
+.golpilolz-media-library .ml-context-item--radio {
+    position: relative;
+    padding-left: 1.75rem;
+}
+
+.golpilolz-media-library .ml-context-item--radio[aria-checked="true"]::before {
+    content: '✓';
+    position: absolute;
+    left: .625rem;
+    font-weight: 600;
+}
+
 /* Destructive items: red, set apart by a separator (last in the menu). */
 .golpilolz-media-library .ml-context-separator {
     height: 1px;
@@ -1342,7 +1355,7 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
 .golpilolz-media-library .ml-move-list ul {
     list-style: none;
     margin: 0;
-    padding-left: .875rem;
+    padding-left: 1.125rem;
 }
 
 .golpilolz-media-library .ml-move-list > ul {

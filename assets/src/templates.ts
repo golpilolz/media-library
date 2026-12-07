@@ -16,10 +16,7 @@ export const layoutTemplate = (upload: boolean): string => {
         <div class="ml-toolbar">
             <nav class="ml-breadcrumb" aria-label="${LANG.breadcrumb}"></nav>
             <div class="ml-toolbar-actions">
-                <div class="ml-segmented" role="group" aria-label="${LANG.sort}">
-                    <button type="button" class="ml-segment active" data-ml-action="sort-asc" title="${LANG.sortAsc}" aria-label="${LANG.sortAsc}" aria-pressed="true"><span class="icon-sort-alpha-asc"></span></button>
-                    <button type="button" class="ml-segment" data-ml-action="sort-desc" title="${LANG.sortDesc}" aria-label="${LANG.sortDesc}" aria-pressed="false"><span class="icon-sort-alpha-desc"></span></button>
-                </div>
+                <button type="button" class="ml-icon-btn" data-ml-action="sort" title="${LANG.sortButton(LANG.sortAsc)}" aria-label="${LANG.sortButton(LANG.sortAsc)}" aria-haspopup="menu"><span class="icon-sort-alpha-asc"></span></button>
                 <button type="button" class="ml-icon-btn" data-ml-action="open-folder" title="${LANG.openFolder}" aria-label="${LANG.openFolder}"><span class="icon-folder-open"></span></button>
                 <button type="button" class="ml-icon-btn" data-ml-action="zoom" title="${LANG.zoom}" aria-label="${LANG.zoom}"><span class="icon-zoom-in"></span></button>
                 <button type="button" class="ml-icon-btn" data-ml-action="actions" title="${LANG.actions}" aria-label="${LANG.actions}" aria-haspopup="menu"><span class="icon-more"></span></button>
