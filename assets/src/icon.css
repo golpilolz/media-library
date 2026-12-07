@@ -1,4 +1,4 @@
-/* UI icons: single-color SVGs used as masks, painted with currentColor. 1.2rem square, except the large folder icons (1em, sized by font-size). */
+/* UI icons: single-color SVGs used as masks, painted with currentColor. 1.2rem square, except the large ones (folder tiles: sized by the tile; empty state: 1em). */
 .golpilolz-media-library [class^="icon-"], .golpilolz-media-library [class*=" icon-"] {
   display: inline-block;
   flex-shrink: 0;
@@ -19,9 +19,14 @@
 .golpilolz-media-library .icon-upload { --ml-icon: url('icons/upload.svg'); }
 .golpilolz-media-library .icon-more { --ml-icon: url('icons/more.svg'); }
 
-/* Large icons keep following their font-size. */
-.golpilolz-media-library .ml-thumb--folder [class^="icon-"],
+/* The empty state's large icon follows its font-size. */
 .golpilolz-media-library .ml-empty-icon {
   width: 1em;
   height: 1em;
+}
+
+/* A folder tile's icon follows the tile (a fixed size overflows the narrow phone columns). */
+.golpilolz-media-library .ml-thumb--folder [class^="icon-"] {
+  width: 92%;
+  height: 92%;
 }
