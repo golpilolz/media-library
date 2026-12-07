@@ -194,8 +194,8 @@ Any other `result` is shown as an upload error.
 
 "Recadrer" (right-click on a JPEG, PNG or WebP image) opens a crop dialog: free or fixed
 proportions (1:1, 4:3, 3:2, 16:9), drag the corners or edges to resize, inside the box to move
-it (arrow keys too, Shift for bigger steps), or on the image to draw a new box. The original
-file is kept: the browser crops the image with a canvas (same format, JPEG/WebP at quality 0.92)
+it (arrow keys too, Shift for bigger steps), or on the image to draw a new box. Its button
+reads "Enregistrer une copie", because the original file is kept: the browser crops the image with a canvas (same format, JPEG/WebP at quality 0.92)
 and saves the result as a **new file** in the same folder, named "<name> (recadré).<ext>", which
 gets selected.
 

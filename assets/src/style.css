@@ -66,6 +66,13 @@
 
 /* ---- Form widget ---- */
 
+/* Padding and border inside max-width, as for the empty state's <button>: every state and field
+   ends at the same right edge. */
+.golpilolz-media-library-widget .ml-field-filled,
+.golpilolz-media-library-widget .ml-field-undo {
+    box-sizing: border-box;
+}
+
 .golpilolz-media-library-widget {
     font-family: var(--ml-font);
     color: var(--ml-text);
@@ -231,7 +238,8 @@
 .golpilolz-media-library-widget .ml-field-filled--multiple {
     flex-direction: column;
     align-items: stretch;
-    max-width: 35rem;
+    /* Same width as the other states and fields: stacked fields line up. */
+    max-width: 30rem;
     padding: .75rem;
 }
 
@@ -362,9 +370,12 @@
     max-width: 30rem;
     margin: .5rem 0 0;
     padding: .375rem .375rem .375rem .875rem;
+    /* A solid card like the field's: a translucent fill would take the host page's color. */
+    border: 1px solid var(--ml-separator);
     border-radius: var(--ml-radius-field);
-    background: var(--ml-fill);
-    color: var(--ml-text-secondary);
+    background: var(--ml-surface);
+    box-shadow: var(--ml-shadow-small);
+    color: var(--ml-text);
     font-size: .8125rem;
     animation: ml-toast-in .2s var(--ml-ease-out);
 }
@@ -629,7 +640,9 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
 }
 
 .golpilolz-media-library .ml-search {
-    width: 13.75rem;
+    width: 16rem;
+    /* The placeholder names the folder: a long name ends with "…", not mid-letter. */
+    text-overflow: ellipsis;
     height: 2rem;
     padding: 0 .625rem 0 1.875rem;
     border: none;
@@ -1391,9 +1404,19 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
     background: var(--ml-selected);
 }
 
+.golpilolz-media-library .ml-move-current {
+    color: var(--ml-text-secondary);
+}
+
+/* The current folder: its radio and icon fade, its name and "(dossier actuel)" stay readable. */
 .golpilolz-media-library .ml-move-folder:has(input:disabled) {
-    opacity: .45;
+    color: var(--ml-text-secondary);
     cursor: default;
+}
+
+.golpilolz-media-library .ml-move-folder:has(input:disabled) input,
+.golpilolz-media-library .ml-move-folder:has(input:disabled) [class^="icon-"] {
+    opacity: .45;
 }
 
 /* ---- File informations ---- */

@@ -334,6 +334,9 @@ export default class extends Controller {
         breadcrumb.innerHTML = crumbs.map((crumb, index) => index === crumbs.length - 1
             ? `<span class="ml-crumb ml-crumb--current" aria-current="page">${escapeHtml(crumb.name)}</span>`
             : `<button type="button" class="ml-crumb" data-ml-action="navigate" data-folder-id="${crumb.id}">${escapeHtml(crumb.name)}</button><span class="ml-crumb-separator" aria-hidden="true">›</span>`).join('')
+        const search = this.find<HTMLInputElement>('.ml-search')
+        search.placeholder = LANG.searchIn(crumbs[crumbs.length - 1].name)
+        search.setAttribute('aria-label', search.placeholder)
     }
 
     private updateFooter() {
@@ -1013,6 +1016,7 @@ export default class extends Controller {
                 <label class="ml-move-folder">
                     <input type="radio" name="target" value="${folder.id}" ${folder.id === source?.id ? 'disabled' : ''}>
                     <span class="icon-folder"></span> ${escapeHtml(folder.name)}
+                    ${folder.id === source?.id ? `<span class="ml-move-current">${LANG.currentFolder}</span>` : ''}
                 </label>
                 ${branch(folder.id)}
             </li>`).join('')}</ul>`
@@ -1129,7 +1133,7 @@ export default class extends Controller {
         this.dialog(LANG.titleCropFile, cropTemplate(file.url), [
             {label: LANG.cancel},
             {
-                label: LANG.crop, className: 'ml-btn-primary', action: async () => {
+                label: LANG.cropSave, className: 'ml-btn-primary', action: async () => {
                     const rect = cropper.crop()
                     if (!rect) {
                         throw new Error(LANG.errorCropLoad)
