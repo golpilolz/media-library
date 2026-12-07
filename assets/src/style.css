@@ -354,6 +354,50 @@
     color: var(--ml-text-secondary);
 }
 
+/* Undo after "Retirer" / "Tout retirer" */
+.golpilolz-media-library-widget .ml-field-undo {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    max-width: 30rem;
+    margin: .5rem 0 0;
+    padding: .375rem .375rem .375rem .875rem;
+    border-radius: var(--ml-radius-field);
+    background: var(--ml-fill);
+    color: var(--ml-text-secondary);
+    font-size: .8125rem;
+    animation: ml-toast-in .2s var(--ml-ease-out);
+}
+
+.golpilolz-media-library-widget .ml-field-undo-btn {
+    height: 2rem;
+    margin-left: auto;
+    padding: 0 .75rem;
+    border: none;
+    border-radius: var(--ml-radius-control);
+    background: none;
+    color: var(--ml-accent);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color .15s var(--ml-ease), transform .1s ease-out;
+}
+
+@media (hover: hover) {
+    .golpilolz-media-library-widget .ml-field-undo-btn:hover {
+        background: var(--ml-selected);
+    }
+}
+
+.golpilolz-media-library-widget .ml-field-undo-btn:active {
+    transform: scale(.97);
+}
+
+.golpilolz-media-library-widget .ml-field-undo-btn:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px var(--ml-selected), 0 0 0 1px var(--ml-accent);
+}
+
 /* ---- Overlay + panel ---- */
 
 /* The panel is a native <dialog> opened with showModal(): it sits in the top layer, above any
@@ -1656,6 +1700,7 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
 
 @media (pointer: coarse) {
     .golpilolz-media-library-widget .ml-field-btn,
+    .golpilolz-media-library-widget .ml-field-undo-btn,
     .golpilolz-media-library .ml-btn,
     .golpilolz-media-library .ml-icon-btn,
     .golpilolz-media-library .ml-segment,

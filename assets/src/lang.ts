@@ -23,6 +23,8 @@ export const LANG = {
     sort: 'Tri',
     folders: 'Dossiers',
     loadingFolder: 'Chargement du dossier…',
+    loadingLibrary: 'Chargement de la médiathèque…',
+    errorLoadLibrary: 'Impossible de charger la médiathèque',
     errorLoadFolder: 'Impossible de charger ce dossier',
     retry: 'Réessayer',
     fileCount: (count: number) => count > 1 ? `${count} fichiers` : `${count} fichier`,

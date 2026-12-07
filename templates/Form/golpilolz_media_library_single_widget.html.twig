@@ -13,6 +13,9 @@
         files: 'fichiers',
         title: 'Médiathèque',
         close: 'Fermer',
+        removed_one: 'Fichier retiré',
+        removed_many: 'Sélection retirée',
+        undo: 'Annuler',
     } -%}
     {%- set dataController = (attr['data-controller']|default('') ~ ' ' ~ controller)|trim -%}
     {%- set ids = value is iterable ? value : (value is empty ? [] : [value]) -%}
@@ -91,15 +94,21 @@
             </div>
         </div>
 
+        {#- After "Retirer" / "Tout retirer": a few seconds to take it back (the live region is
+            always there, so revealing its content is announced). #}
+        <div class="ml-field-undo-region" aria-live="polite">
+            <p class="ml-field-undo" data-{{ controller }}-target="undo" hidden>
+                <span>{{ multiple ? labels.removed_many : labels.removed_one }}</span>
+                <button type="button" class="ml-field-undo-btn" data-action="{{ controller }}#undo">{{ labels.undo }}</button>
+            </p>
+        </div>
+
         {#- Native modal dialog (showModal()): top layer, inert page, focus trap, Escape. #}
         <dialog class="golpilolz-media-library ml-panel" aria-label="{{ labels.title }}" data-{{ controller }}-target="popup">
             <button type="button" class="ml-close" aria-label="{{ labels.close }}" title="{{ labels.close }}"
                     data-action="{{ controller }}#close">
                 <span class="icon-cross" aria-hidden="true"></span>
             </button>
-            <div class="ml-loader" data-{{ controller }}-target="loader" hidden>
-                <span class="ml-spinner"></span>
-            </div>
             <div class="ml-shell" data-{{ controller }}-target="content"></div>
         </dialog>
 

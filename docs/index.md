@@ -153,8 +153,13 @@ no jQuery and no CSS framework dependency (native `<dialog>`).
 
 The UI is in French. The popup's strings, the locale used for sizes and dates (`fr-FR`) and the
 size units live in `LANG` (`assets/src/lang.ts`); the form widget's own strings ("Choisir un
-fichier", "Modifier"…) in the `labels` map at the top of its Twig block, which a theme's own
-widget block can redefine.
+fichier", "Modifier", the "Sélection retirée · Annuler" undo…) in the `labels` map at the top of
+its Twig block, which a theme's own widget block can redefine.
+
+After "Retirer" / "Tout retirer", the widget offers "Annuler" for 8 seconds (longer while it has
+the focus): it puts the ids and their previews back and dispatches `restore`. A theme's own
+widget block keeps it with an element carrying the `undo` target and a button calling `#undo`
+(see the bundle's template); without it, clearing has no undo.
 
 ### Upload
 
@@ -235,6 +240,7 @@ The Stimulus controller dispatches DOM events prefixed with `golpilolz_media-lib
 | `crop-file` | `file` (original), `folder`, `crop` (`{x, y, width, height}` in image pixels), `blob` (cropped image), `name` |
 | `add-folder` | `parent` (folder or `null` for root), `name` |
 | `upload-sending` | `file`, `folder`, `xhr`, `formData` |
+| `restore` | `ids` (the ids put back by the undo offered after `clear`) |
 | `connect`, `showPopup`, `closePopup`, `clear` | – |
 
 Folder creation is persisted by the bundle's endpoint `golpilolz_media-library_add_folder`

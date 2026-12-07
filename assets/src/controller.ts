@@ -16,7 +16,7 @@ import {CROP_TYPES, cropTemplate, cropToBlob, isCroppable, mountCropper, type Cr
 // The popup's Stimulus controller: state, rendering and actions. Markup and the
 // self-contained pieces (dialogs, context menu, cropper, upload, HTTP calls) live in the sibling modules.
 export default class extends Controller {
-    static targets = ['input', 'popup', 'content', 'loader', 'preview', 'empty', 'filled', 'count']
+    static targets = ['input', 'popup', 'content', 'preview', 'empty', 'filled', 'count', 'undo']
     static values = {
         foldersUrl: String,
         // Empty (e.g. a theme's own widget markup without it): every file comes with the folders.
@@ -35,13 +35,14 @@ export default class extends Controller {
     declare readonly inputTargets: HTMLInputElement[]
     declare readonly popupTarget: HTMLDialogElement
     declare readonly contentTarget: HTMLElement
-    declare readonly loaderTarget: HTMLElement
     declare readonly hasPreviewTarget: boolean
     declare readonly previewTarget: HTMLElement
     declare readonly emptyTargets: HTMLElement[]
     declare readonly filledTargets: HTMLElement[]
     declare readonly hasCountTarget: boolean
     declare readonly countTarget: HTMLElement
+    declare readonly hasUndoTarget: boolean
+    declare readonly undoTarget: HTMLElement
     declare readonly foldersUrlValue: string
     declare readonly folderFilesUrlValue: string
     declare readonly uploadUrlValue: string
@@ -69,6 +70,10 @@ export default class extends Controller {
     // Bumped by every open()/close(): an open() whose await resumes after a newer
     // open() or a close() must stop, or it would re-render or attach a second Dropzone.
     private session = 0
+    // What "Retirer" / "Tout retirer" took out of the field, while its undo is offered.
+    private undoIds: number[] = []
+    private undoPreview = ''
+    private undoTimer = 0
     private opened = false
     // Pointer of the last press in the popup ("touch": a tap opens a folder), and until when a
     // dblclick is ignored (the second tap of a habitual double tap lands in the opened folder).
@@ -84,6 +89,7 @@ export default class extends Controller {
     }
 
     disconnect() {
+        clearTimeout(this.undoTimer)
         this.teardown()
     }
 
@@ -96,9 +102,17 @@ export default class extends Controller {
             this.bindEvents()
             this.rendered = true
         }
-        this.loaderTarget.hidden = false
+        this.hideUndo()
         this.selectedFileIds = new Set(this.inputValues())
         this.clearSearch()
+        // The chrome stays usable while loading (close, swipe the sheet): only the tree and the
+        // grid wait, and the grid says so.
+        this.find('.ml-tree').replaceChildren()
+        this.find('.ml-content').innerHTML = `<p class="ml-grid-status" role="status"><span class="ml-spinner" aria-hidden="true"></span>${LANG.loadingLibrary}</p>`
+        const uploadButton = this.contentTarget.querySelector<HTMLButtonElement>('[data-ml-action="upload"]')
+        if (uploadButton) {
+            uploadButton.disabled = true
+        }
 
         // A native modal <dialog>: top layer, inert page behind, focus kept inside, Escape = cancel.
         this.sheet?.reset()
@@ -118,12 +132,13 @@ export default class extends Controller {
         if (session !== this.session) {
             return
         }
-        this.loaderTarget.hidden = true
         if (folders === null) {
-            this.alert(LANG.errorAction, 'danger')
-        } else {
-            this.setFolders(folders)
+            this.find('.ml-content').innerHTML = `<p class="ml-grid-status" role="alert">${LANG.errorLoadLibrary}
+                <button type="button" class="ml-btn" data-ml-action="reload">${LANG.retry}</button></p>`
+            this.dispatchEvent('showPopup')
+            return
         }
+        this.setFolders(folders)
 
         this.render()
         void this.loadFiles(this.activeFolderId)
@@ -149,8 +164,66 @@ export default class extends Controller {
     }
 
     clear() {
+        const ids = this.inputValues()
+        const preview = this.hasPreviewTarget ? this.previewTarget.innerHTML : ''
         this.writeValue([])
         this.dispatchEvent('clear')
+        this.offerUndo(ids, preview)
+    }
+
+    // Put back what the last clear() removed: the ids and their previews (the files may not be
+    // loaded in the popup, so the preview markup is kept as it was).
+    undo() {
+        const ids = this.undoIds
+        if (ids.length === 0) {
+            return
+        }
+        const preview = this.undoPreview
+        this.hideUndo()
+        this.writeInputs(ids)
+        if (this.hasPreviewTarget) {
+            this.previewTarget.innerHTML = preview
+        }
+        this.toggleButtons()
+        this.dispatchEvent('restore', {ids})
+        this.element.querySelector<HTMLElement>(`[data-action~="${this.identifier}#clear"]`)?.focus({preventScroll: true})
+    }
+
+    // Undo for a few seconds (8s, or until the focus leaves it: there's time to reach it with the
+    // keyboard). The clear button just got hidden, so the focus moves to "Annuler".
+    private offerUndo(ids: number[], preview: string) {
+        if (!this.hasUndoTarget || ids.length === 0) {
+            return
+        }
+        this.undoIds = ids
+        this.undoPreview = preview
+        this.undoTarget.hidden = false
+        const button = this.undoTarget.querySelector('button')
+        button?.focus({preventScroll: true})
+        clearTimeout(this.undoTimer)
+        this.undoTimer = window.setTimeout(() => {
+            if (this.undoTarget.contains(document.activeElement)) {
+                // Unless another clear() replaced this undo in the meantime.
+                this.undoTarget.addEventListener('focusout', () => this.undoIds === ids && this.hideUndo(), {once: true})
+            } else {
+                this.hideUndo()
+            }
+        }, 8000)
+    }
+
+    // Any other change to the field ends the undo.
+    private hideUndo() {
+        clearTimeout(this.undoTimer)
+        this.undoIds = []
+        this.undoPreview = ''
+        if (!this.hasUndoTarget || this.undoTarget.hidden) {
+            return
+        }
+        const focused = this.undoTarget.contains(document.activeElement)
+        this.undoTarget.hidden = true
+        if (focused) {
+            [...this.emptyTargets].find(element => !element.hidden)?.focus({preventScroll: true})
+        }
     }
 
     // Multiple: remove one file from the selection (preview tile's × button).
@@ -493,6 +566,9 @@ export default class extends Controller {
             case 'retry':
                 void this.loadFiles(this.activeFolderId)
                 return
+            case 'reload':
+                void this.open()
+                return
             case 'cancel':
                 this.close()
                 return
@@ -689,6 +765,7 @@ export default class extends Controller {
     }
 
     private writeValue(ids: number[]) {
+        this.hideUndo()
         this.writeInputs(ids)
         if (this.hasPreviewTarget) {
             // A file the popup didn't load keeps its current preview.
@@ -723,6 +800,7 @@ export default class extends Controller {
         if (!this.inputValues().includes(id)) {
             return
         }
+        this.hideUndo()
         this.writeInputs(this.inputValues().filter(value => value !== id))
         this.previewItem(id)?.remove()
         this.toggleButtons()
