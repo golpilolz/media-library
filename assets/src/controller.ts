@@ -428,7 +428,7 @@ export default class extends Controller {
                     ${isImage(file) ? `<img src="${escapeHtml(file.url)}" alt="" loading="lazy" decoding="async">` : ''}
                 </span>
                 <span class="ml-title">${escapeHtml(file.name)}</span>
-                ${fileMeta(file) ? `<span class="ml-meta">${escapeHtml(fileMeta(file))}</span>` : ''}
+                ${fileMeta(file).length ? `<span class="ml-meta">${fileMeta(file).map(part => `<span>${escapeHtml(part)}</span>`).join('<span class="ml-meta-sep"> · </span>')}</span>` : ''}
             </button>`
             }).join('')
             + '<p class="ml-no-results" role="status" hidden></p>'

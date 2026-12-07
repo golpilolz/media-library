@@ -30,8 +30,10 @@ export const extension = (url: string): string => {
 
 export const isImage = (file: MediaFile): boolean => IMAGE_EXTENSIONS.includes(extension(file.url))
 
-export const iconFor = (file: MediaFile): string => {
-    const ext = extension(file.url)
+export const iconFor = (file: MediaFile): string => familyOf(extension(file.url))
+
+// The family of an extension: an ICONS key, or 'txt' for anything else.
+export const familyOf = (ext: string): string => {
     for (const [icon, extensions] of Object.entries(ICONS)) {
         if (extensions.includes(ext)) {
             return icon
@@ -58,8 +60,33 @@ export const formatSize = (bytes: number): string => {
     return `${value.toLocaleString(LANG.locale, {maximumFractionDigits: digits})} ${units[unit]}`
 }
 
-// "1,5 Mo · 1600 × 900", or '' when neither is known.
-export const fileMeta = (file: MediaFile): string => [
+// ["1,5 Mo", "1600 × 900"], without what isn't known.
+export const fileMeta = (file: MediaFile): string[] => [
     typeof file.size === 'number' ? formatSize(file.size) : null,
     file.width && file.height ? `${file.width} × ${file.height}` : null,
-].filter(Boolean).join(' · ')
+].filter((part): part is string => part !== null)
+
+// What a person calls the file ("Image JPEG", "Document Word"…) rather than its MIME type.
+export const fileKind = (ext: string, mimeType?: string | null): string | null => {
+    const name = ext === 'jpg' ? 'JPEG' : ext.toUpperCase()
+    if (IMAGE_EXTENSIONS.includes(ext)) {
+        return LANG.kindImage(name)
+    }
+    switch (ext === '' ? '' : familyOf(ext)) {
+        case 'pdf':
+            return LANG.kindPdf
+        case 'doc':
+            return LANG.kindDocument(['doc', 'docx'].includes(ext) ? 'Word' : ext === 'odt' ? 'OpenDocument' : name)
+        case 'xls':
+            return ext === 'csv' ? LANG.kindCsv : LANG.kindSpreadsheet(['xls', 'xlsx'].includes(ext) ? 'Excel' : 'OpenDocument')
+        case 'zip':
+            return LANG.kindArchive(name)
+    }
+    if (ext === 'txt' || mimeType?.startsWith('text/')) {
+        return LANG.kindText
+    }
+    if (mimeType?.startsWith('image/')) {
+        return LANG.kindImage('').trim()
+    }
+    return ext ? LANG.kindFile(name) : mimeType ?? null
+}

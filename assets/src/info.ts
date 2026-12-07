@@ -2,7 +2,7 @@
 
 import type {MediaFileInfo} from './types.js'
 import {LANG} from './lang.js'
-import {escapeHtml, extension, formatSize, iconFor, isImage} from './utils.js'
+import {escapeHtml, extension, fileKind, formatSize, iconFor, isImage} from './utils.js'
 
 const pending = '<span class="ml-info-pending" aria-hidden="true"></span>'
 
@@ -15,8 +15,11 @@ export const infoTemplate = (info: MediaFileInfo, loading: boolean): string => {
     const detail = (value: unknown, format: () => string) =>
         loading ? pending : value === null || value === undefined ? null : format()
 
-    const ext = info.extension || extension(info.url)
-    const type = [info.mimeType, ext ? ext.toUpperCase() : null].filter(Boolean)
+    const ext = (info.extension || extension(info.url)).toLowerCase()
+    // Plain words; the MIME type stays available as the value's tooltip.
+    const kind = fileKind(ext, info.mimeType)
+    const type = kind === null ? null
+        : info.mimeType ? `<span title="${escapeHtml(info.mimeType)}">${escapeHtml(kind)}</span>` : escapeHtml(kind)
     const modified = info.modifiedAt ? new Date(info.modifiedAt) : null
 
     return `<div class="ml-info${loading ? ' ml-info--loading' : ''}" aria-busy="${loading}">
@@ -26,7 +29,7 @@ export const infoTemplate = (info: MediaFileInfo, loading: boolean): string => {
         <dl class="ml-info-list">
             ${row(LANG.infoName, escapeHtml(info.name))}
             ${row(LANG.infoFolder, escapeHtml([LANG.root, ...(info.path ?? [])].join(' › ')))}
-            ${row(LANG.infoType, loading && !info.mimeType ? pending : type.length ? escapeHtml(type.join(' · ')) : null)}
+            ${row(LANG.infoType, type)}
             ${row(LANG.infoSize, detail(info.size, () => escapeHtml(formatSize(info.size))))}
             ${row(LANG.infoDimensions, isImage(info) || info.width ? detail(info.width, () => `${info.width} × ${info.height} px`) : null)}
             ${row(LANG.infoModified, detail(modified, () => escapeHtml(modified.toLocaleString(LANG.locale, {dateStyle: 'long', timeStyle: 'short'}))))}

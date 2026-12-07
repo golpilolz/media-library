@@ -524,6 +524,8 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
 
 .golpilolz-media-library .ml-breadcrumb {
     display: flex;
+    /* The crumbs' padding (press area) hangs outside: their text lines up with the title. */
+    margin-left: -.375rem;
     align-items: center;
     flex: 1 1 12.5rem;
     min-width: 0;
@@ -822,7 +824,8 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
     color: var(--ml-on-accent);
 }
 
-.golpilolz-media-library .ml-item.active {
+/* A highlighted folder is tinted. A selected file isn't: its ring and check say it already. */
+.golpilolz-media-library .ml-folder.active {
     background: var(--ml-selected);
 }
 
@@ -1627,6 +1630,10 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
         cursor: grab;
     }
 
+    .golpilolz-media-library .ml-close {
+        top: .875rem;
+    }
+
     .golpilolz-media-library .ml-grabber {
         position: absolute;
         top: .375rem;
@@ -1663,6 +1670,17 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
     .golpilolz-media-library .ml-btn {
         min-width: 0;
         height: 2.75rem;
+    }
+
+    /* Narrow tiles: size and dimensions each on their own line, rather than cut. */
+    .golpilolz-media-library .ml-meta > span {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .golpilolz-media-library .ml-meta > .ml-meta-sep {
+        display: none;
     }
 
     .golpilolz-media-library .ml-footer {
@@ -1712,7 +1730,6 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
     .golpilolz-media-library .ml-btn,
     .golpilolz-media-library .ml-icon-btn,
     .golpilolz-media-library .ml-segment,
-    .golpilolz-media-library .ml-close,
     .golpilolz-media-library .ml-search,
     .golpilolz-media-library .ml-input,
     .golpilolz-media-library .ml-context-item,
@@ -1721,13 +1738,8 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
     }
 
     .golpilolz-media-library .ml-icon-btn,
-    .golpilolz-media-library .ml-segment,
-    .golpilolz-media-library .ml-close {
+    .golpilolz-media-library .ml-segment {
         width: 2.75rem;
-    }
-
-    .golpilolz-media-library .ml-header {
-        padding-right: 4.25rem;
     }
 
     .golpilolz-media-library .ml-expand {
@@ -1748,6 +1760,7 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
 
     /* The × keeps its size over the tile; an invisible ring widens what a finger can hit. */
     .golpilolz-media-library-widget .ml-preview-remove::after,
+    .golpilolz-media-library .ml-close::after,
     .golpilolz-media-library .ml-alert-close::after {
         content: '';
         position: absolute;
