@@ -16,6 +16,7 @@
         removed_one: 'Fichier retiré',
         removed_many: 'Sélection retirée',
         undo: 'Annuler',
+        reorder_hint: 'Glissez les fichiers, ou utilisez les flèches, pour changer leur ordre',
     } -%}
     {%- set dataController = (attr['data-controller']|default('') ~ ' ' ~ controller)|trim -%}
     {%- set ids = value is iterable ? value : (value is empty ? [] : [value]) -%}
@@ -58,7 +59,9 @@
                             : ext in ['xls', 'xlsx', 'ods', 'csv'] ? 'xls'
                             : ext in ['zip', 'rar', '7z', 'gz', 'tar'] ? 'zip'
                             : 'txt' -%}
-                        <div class="ml-preview-item" data-file-id="{{ file.id }}" title="{{ file.name|default('') }}">
+                        {#- Multiple: focusable, the arrow keys reorder it (same markup as previewTemplate() in templates.ts). #}
+                        <div class="ml-preview-item" data-file-id="{{ file.id }}" title="{{ file.name|default('') }}"
+                             {%- if multiple %} tabindex="0" aria-describedby="{{ id }}_reorder_hint"{% endif %}>
                             <span class="ml-preview-thumb ml-thumb--{{ kind }}">
                                 {%- if kind == 'picture' and url is not empty -%}
                                     <img src="{{ url starts with 'http' or url starts with '/' ? url : app.request.basePath ~ '/' ~ url }}" alt="" loading="lazy">
@@ -93,6 +96,12 @@
                 {%- endif %}
             </div>
         </div>
+
+        {%- if multiple %}
+        <p class="ml-field-reorder-hint" id="{{ id }}_reorder_hint" hidden>{{ labels.reorder_hint }}</p>
+        {#- "Déplacé en position 2 sur 5" after a reorder with the keyboard (or the mouse). #}
+        <span class="ml-field-status" aria-live="polite" data-{{ controller }}-target="status"></span>
+        {%- endif %}
 
         {#- After "Retirer" / "Tout retirer": a few seconds to take it back (the live region is
             always there, so revealing its content is announced). #}

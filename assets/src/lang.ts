@@ -68,6 +68,7 @@ export const LANG = {
     cropArea: 'Zone de recadrage',
     croppedName: (name: string, ext: string) => `${name} (recadré).${ext}`,
     remove: 'Retirer',
+    movedTo: (position: number, count: number) => `Déplacé en position ${position} sur ${count}`,
     add: 'Ajouter',
     newFolder: 'Nouveau dossier',
     titleRenameFile: 'Renommer le fichier',

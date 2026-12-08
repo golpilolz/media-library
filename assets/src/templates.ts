@@ -46,9 +46,11 @@ export const layoutTemplate = (upload: boolean): string => {
 }
 
 // Keep in sync with the widget template.
-export const previewTemplate = (file: MediaFile, multiple: boolean, identifier: string): string => {
+// Multiple: the tile is focusable (arrow keys reorder it) and described by the hint `hintId`.
+export const previewTemplate = (file: MediaFile, multiple: boolean, identifier: string, hintId = ''): string => {
     const name = escapeHtml(file.name)
-    return `<div class="ml-preview-item" data-file-id="${file.id}" title="${name}">
+    const reorder = multiple ? ` tabindex="0"${hintId ? ` aria-describedby="${escapeHtml(hintId)}"` : ''}` : ''
+    return `<div class="ml-preview-item" data-file-id="${file.id}" title="${name}"${reorder}>
         <span class="ml-preview-thumb ml-thumb--${isImage(file) ? 'picture' : iconFor(file)}">${isImage(file) ? `<img src="${escapeHtml(file.url)}" alt="" loading="lazy">` : ''}</span>
         <span class="ml-preview-name">${name}</span>
         ${multiple ? `<button type="button" class="ml-preview-remove" data-action="${identifier}#remove" data-${identifier}-id-param="${file.id}" aria-label="${LANG.remove} ${name}" title="${LANG.remove}">

@@ -12,11 +12,12 @@ import {infoTemplate} from './info.js'
 import {createUploadZone, type UploadZone} from './upload.js'
 import {mountSheet, type Sheet} from './sheet.js'
 import {CROP_TYPES, cropTemplate, cropToBlob, isCroppable, mountCropper, type Cropper} from './crop.js'
+import {mountReorder, type Reorder} from './reorder.js'
 
 // The popup's Stimulus controller: state, rendering and actions. Markup and the
 // self-contained pieces (dialogs, context menu, cropper, upload, HTTP calls) live in the sibling modules.
 export default class extends Controller {
-    static targets = ['input', 'popup', 'content', 'preview', 'empty', 'filled', 'count', 'undo']
+    static targets = ['input', 'popup', 'content', 'preview', 'empty', 'filled', 'count', 'undo', 'status']
     static values = {
         foldersUrl: String,
         // Empty (e.g. a theme's own widget markup without it): every file comes with the folders.
@@ -43,6 +44,8 @@ export default class extends Controller {
     declare readonly countTarget: HTMLElement
     declare readonly hasUndoTarget: boolean
     declare readonly undoTarget: HTMLElement
+    declare readonly hasStatusTarget: boolean
+    declare readonly statusTarget: HTMLElement
     declare readonly foldersUrlValue: string
     declare readonly folderFilesUrlValue: string
     declare readonly uploadUrlValue: string
@@ -65,6 +68,7 @@ export default class extends Controller {
     private abort: AbortController | null = null
     private dropzone: UploadZone | null = null
     private sheet: Sheet | null = null
+    private reorder: Reorder | null = null
     // Set by a swipe that took the sheet off screen: close() then skips the exit animation.
     private swiped = false
     // Bumped by every open()/close(): an open() whose await resumes after a newer
@@ -85,11 +89,16 @@ export default class extends Controller {
 
     connect() {
         this.toggleButtons()
+        if (this.multipleValue && this.hasPreviewTarget) {
+            this.reorder = mountReorder(this.previewTarget, item => this.reordered(item))
+        }
         this.dispatchEvent('connect')
     }
 
     disconnect() {
         clearTimeout(this.undoTimer)
+        this.reorder?.destroy()
+        this.reorder = null
         this.teardown()
     }
 
@@ -774,7 +783,7 @@ export default class extends Controller {
             // A file the popup didn't load keeps its current preview.
             this.previewTarget.innerHTML = ids.map(id => {
                 const file = this.getFile(id)
-                return file ? previewTemplate(file, this.multipleValue, this.identifier) : this.previewItem(id)?.outerHTML ?? ''
+                return file ? previewTemplate(file, this.multipleValue, this.identifier, this.reorderHintId()) : this.previewItem(id)?.outerHTML ?? ''
             }).join('')
         }
         this.toggleButtons()
@@ -798,6 +807,22 @@ export default class extends Controller {
         first.dispatchEvent(new Event('change', {bubbles: true}))
     }
 
+    // Multiple: the preview tiles were reordered (drag or arrow keys): the inputs follow. An id
+    // without a tile (none should be) keeps its place at the end.
+    private reordered(item: HTMLElement) {
+        const current = this.inputValues()
+        const tiles = [...this.previewTarget.querySelectorAll<HTMLElement>('.ml-preview-item')]
+            .map(tile => Number(tile.dataset.fileId))
+            .filter(id => current.includes(id))
+        const ids = [...tiles, ...current.filter(id => !tiles.includes(id))]
+        this.hideUndo()
+        this.writeInputs(ids)
+        if (this.hasStatusTarget) {
+            this.statusTarget.textContent = LANG.movedTo(ids.indexOf(Number(item.dataset.fileId)) + 1, ids.length)
+        }
+        this.dispatchEvent('reorder', {ids})
+    }
+
     // Take a file out of the field's value and its preview (× button, or the file was deleted).
     private unselect(id: number) {
         if (!this.inputValues().includes(id)) {
@@ -807,6 +832,11 @@ export default class extends Controller {
         this.writeInputs(this.inputValues().filter(value => value !== id))
         this.previewItem(id)?.remove()
         this.toggleButtons()
+    }
+
+    // Multiple: the id of the widget's hidden "arrow keys reorder" hint, described by each tile.
+    private reorderHintId(): string {
+        return this.element.querySelector('.ml-field-reorder-hint')?.id ?? ''
     }
 
     // The field's preview of a chosen file, if any.

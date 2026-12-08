@@ -137,9 +137,142 @@ With `multiple`, the widget shows the selected files as tiles: × removes one, "
 the popup with the current selection preselected, "Tout retirer" clears the field. An empty
 multiple field submits nothing (its hidden input is disabled), so the collection is emptied.
 
+The tiles can be reordered: drag one with the mouse, long-press then drag it on a touch screen
+(a quick swipe still scrolls the page), or focus it (Tab) and use the arrow keys, Home and End.
+The hidden inputs follow, so the form submits the ids in that order, and the widget dispatches
+`reorder`. Newly chosen files come after the ones already in the field. To save the order, see
+[Ordered files](#ordered-files).
+
+### Ordered files
+
+A plain `ManyToMany` to `File` has no order: its join table has no position column, and the form
+merges the submitted files into the collection, keeping the old order. To keep the order, map the
+files through a join entity with a position, and give the field an array-typed virtual property:
+
+```php
+// src/Entity/ProductImage.php
+#[ORM\Entity]
+class ProductImage
+{
+    #[ORM\Id]
+    #[ORM\GeneratedValue]
+    #[ORM\Column]
+    private ?int $id = null;
+
+    #[ORM\Column]
+    private int $position = 0;
+
+    public function __construct(
+        #[ORM\ManyToOne(inversedBy: 'images')]
+        #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
+        private Product $product,
+        #[ORM\ManyToOne]
+        #[ORM\JoinColumn(nullable: false)]
+        private File $file,
+    ) {
+    }
+
+    public function getFile(): File
+    {
+        return $this->file;
+    }
+
+    public function getPosition(): int
+    {
+        return $this->position;
+    }
+
+    public function setPosition(int $position): static
+    {
+        $this->position = $position;
+
+        return $this;
+    }
+}
+
+// src/Entity/Product.php
+#[ORM\Entity]
+class Product
+{
+    // …
+
+    /** @var Collection<int, ProductImage> */
+    #[ORM\OneToMany(targetEntity: ProductImage::class, mappedBy: 'product', cascade: ['persist'], orphanRemoval: true)]
+    #[ORM\OrderBy(['position' => 'ASC'])]
+    private Collection $images;
+
+    public function __construct()
+    {
+        $this->images = new ArrayCollection();
+    }
+
+    /** @return list<File> */
+    public function getImageFiles(): array
+    {
+        $images = $this->images->toArray();
+        usort($images, static fn (ProductImage $a, ProductImage $b) => $a->getPosition() <=> $b->getPosition());
+
+        return array_map(static fn (ProductImage $image) => $image->getFile(), $images);
+    }
+
+    /** @param iterable<File> $files in the widget's order */
+    public function setImageFiles(iterable $files): static
+    {
+        $current = [];
+        foreach ($this->images as $image) {
+            $current[spl_object_id($image->getFile())] = $image;
+        }
+
+        $kept = [];
+        $position = 0;
+        foreach ($files as $file) {
+            $image = $current[spl_object_id($file)] ?? new ProductImage($this, $file);
+            $kept[spl_object_id($file)] = $image->setPosition($position++);
+            if (!$this->images->contains($image)) {
+                $this->images->add($image);
+            }
+        }
+
+        foreach ($current as $id => $image) {
+            if (!isset($kept[$id])) {
+                $this->images->removeElement($image);
+            }
+        }
+
+        return $this;
+    }
+}
+```
+
+```php
+$builder->add('imageFiles', GolpilolzMediaLibrarySingleType::class, [
+    'multiple' => true,
+    'required' => false,
+]);
+```
+
+Then `make:migration` and `doctrine:migrations:migrate`. Three things make it work:
+
+- The getter returns an **array**, not a `Collection`. With an array, the field writes the files
+  in the submitted order. With a `Collection`, it keeps Symfony's merge (in place, old order
+  first, new files last), which is what a Doctrine collection needs.
+- There's **no** `addImageFile()`/`removeImageFile()`: with them, the form would call those
+  instead of the setter, and the order would be lost.
+- The setter reuses the existing `ProductImage` rows (Doctrine returns the same `File` instance
+  for an id), so a reorder only updates `position`, and `orphanRemoval` deletes the removed ones.
+
+The getter sorts by `position` itself, rather than relying on `#[ORM\OrderBy]` alone, so a form
+re-rendered after a failed validation shows the new order. A file used in a gallery can't be
+deleted from the popup: the `product_image.file_id` foreign key makes the delete endpoint answer
+409 ("used elsewhere").
+
 Deleting a chosen file from the popup also takes it out of the field, so the form doesn't submit
 a deleted file; renaming it updates the field's preview. Both find the preview through the
 `data-file-id` attribute of `.ml-preview-item`: keep it in a theme's own widget markup.
+Reordering also relies on it, and on the tiles living in the `preview` target. For the keyboard,
+a theme's markup keeps `tabindex="0"` on each multiple tile, the `.ml-field-reorder-hint`
+element its `aria-describedby` points to, and the `status` target that announces the new
+position (see the bundle's template).
 
 Right-click in the file grid (or press the ContextMenu key / Shift+F10 on a tile, or use the "…"
 "Actions" button of the toolbar, which works on touch screens) for: enlarge (images) / show the
@@ -232,6 +365,7 @@ The Stimulus controller dispatches DOM events prefixed with `golpilolz_media-lib
 |---|---|
 | `select` | `files` (the chosen files the popup loaded), `ids` (every chosen id, including files already in the field from folders not opened this time) |
 | `remove` | `id` (multiple: file removed from the widget) |
+| `reorder` | `ids` (multiple: every id, in the new order, after a drag or an arrow key) |
 | `rename-file` | `file`, `name` |
 | `rename-folder` | `folder`, `name` |
 | `move-file` | `file`, `folder` (target) |

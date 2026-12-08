@@ -819,6 +819,58 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
     transform: scale(.985);
 }
 
+/* Multiple: tiles reorder by drag (reorder.ts) or arrow keys. No text selection, image drag or
+   iOS callout from the long press that picks a tile up. */
+.golpilolz-media-library-widget .ml-field-filled--multiple .ml-preview-item {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    border-radius: .625rem;
+    cursor: grab;
+    transition: scale .2s var(--ml-ease-out);
+}
+
+.golpilolz-media-library-widget .ml-field-filled--multiple .ml-preview-item:only-child {
+    cursor: default;
+}
+
+.golpilolz-media-library-widget .ml-field-filled--multiple .ml-preview-item:focus-visible {
+    outline: none;
+}
+
+.golpilolz-media-library-widget .ml-field-filled--multiple .ml-preview-item:focus-visible .ml-preview-thumb {
+    box-shadow: 0 0 0 2px var(--ml-surface), 0 0 0 4px var(--ml-accent);
+}
+
+.golpilolz-media-library-widget .ml-preview-thumb img {
+    -webkit-user-drag: none;
+}
+
+/* Lifted: above its neighbours, a little bigger, with a shadow (the position is an inline translate). */
+.golpilolz-media-library-widget .ml-preview-item.ml-dragging {
+    z-index: 2;
+    scale: 1.06;
+    cursor: grabbing;
+}
+
+.golpilolz-media-library-widget .ml-preview-item.ml-dragging .ml-preview-thumb {
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .22);
+}
+
+/* While a tile is dragged, the other tiles' × and hover states stay put. */
+.golpilolz-media-library-widget .ml-reordering .ml-preview-remove {
+    pointer-events: none;
+}
+
+.golpilolz-media-library-widget .ml-field-status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
 /* Small round buttons: a stronger press, or it doesn't show. */
 .golpilolz-media-library-widget .ml-preview-remove:active,
 .golpilolz-media-library .ml-alert-close:active {

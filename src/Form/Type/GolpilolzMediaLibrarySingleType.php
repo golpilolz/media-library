@@ -6,6 +6,9 @@ use Golpilolz\MediaLibrary\Entity\File;
 use Golpilolz\MediaLibrary\Security\EndpointAccessSubscriber;
 use Symfony\Bridge\Doctrine\Form\Type\EntityType;
 use Symfony\Component\Form\AbstractType;
+use Symfony\Component\Form\FormBuilderInterface;
+use Symfony\Component\Form\FormEvent;
+use Symfony\Component\Form\FormEvents;
 use Symfony\Component\Form\FormView;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\OptionsResolver\Options;
@@ -25,6 +28,31 @@ class GolpilolzMediaLibrarySingleType extends AbstractType
         private readonly ?CsrfTokenManagerInterface $csrfTokenManager = null,
     ) {
         $this->prefix = 'test';
+    }
+
+    /**
+     * {@inheritdoc}
+     */
+    public function buildForm(FormBuilderInterface $builder, array $options): void
+    {
+        if (!$options['multiple']) {
+            return;
+        }
+
+        // ChoiceType's MergeCollectionListener (SUBMIT, priority 0) merges the submitted files into
+        // the current ones and keeps the current order, so reordering the tiles would change nothing.
+        // When the property gives an array (an ordered getter over a join entity, see docs/index.md),
+        // write the files in the submitted order instead. A Doctrine collection keeps the merge: it's
+        // updated in place, and a plain ManyToMany has no order to save anyway.
+        $submitted = null;
+        $builder->addEventListener(FormEvents::SUBMIT, static function (FormEvent $event) use (&$submitted): void {
+            $submitted = $event->getData();
+        }, 10);
+        $builder->addEventListener(FormEvents::SUBMIT, static function (FormEvent $event) use (&$submitted): void {
+            if (\is_array($event->getForm()->getNormData()) && null !== $submitted) {
+                $event->setData($submitted);
+            }
+        }, -10);
     }
 
     /**
