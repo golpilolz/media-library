@@ -24,14 +24,14 @@ class GolpilolzMediaLibraryExtension extends Extension implements PrependExtensi
             ]);
         }
 
-        if ($this->isAssetMapperAvailable($container)) {
-            $container->prependExtensionConfig('framework', [
-                'asset_mapper' => [
-                    'paths' => [
-                        __DIR__ . '/../../assets/dist' => '@golpilolz/media-library',
-                    ],
-                ],
-            ]);
+        $assetPaths = [__DIR__ . '/../../assets/dist' => '@golpilolz/media-library'];
+
+        if ($container->hasExtension('asset_mapper')) {
+            // Symfony 8.2+: AssetMapperBundle owns the config (framework.asset_mapper is only an alias)
+            $container->prependExtensionConfig('asset_mapper', ['paths' => $assetPaths]);
+        } elseif ($this->isAssetMapperAvailable($container)) {
+            // Symfony 7.4 - 8.1: configured under FrameworkBundle
+            $container->prependExtensionConfig('framework', ['asset_mapper' => ['paths' => $assetPaths]]);
         }
     }
 
