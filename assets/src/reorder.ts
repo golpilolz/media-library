@@ -3,6 +3,8 @@
 // arrow keys. The tiles sit in equal grid slots, so a drag only permutes which tile fills which
 // slot: the slots are measured once, when the drag starts.
 
+import {reducedMotion} from './utils.js'
+
 const ITEM = '.ml-preview-item'
 const LONG_PRESS = 350
 const SLOP = 6
@@ -15,14 +17,13 @@ export interface Reorder {
 
 // `onChange` runs after a drop or a key press that changed the order, with the moved tile.
 export function mountReorder(list: HTMLElement, onChange: (item: HTMLElement) => void): Reorder {
-    const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const items = () => [...list.querySelectorAll<HTMLElement>(ITEM)]
 
     // Slide the other tiles from where they're drawn to their new place (FLIP).
     const flip = (move: () => void, skip?: HTMLElement) => {
         const before = new Map(items().map(item => [item, item.getBoundingClientRect()]))
         move()
-        if (reduced()) {
+        if (reducedMotion()) {
             return
         }
         for (const item of items()) {
@@ -119,7 +120,7 @@ export function mountReorder(list: HTMLElement, onChange: (item: HTMLElement) =>
         const from = item.style.translate || '0px 0px'
         item.style.translate = ''
         const done = () => item.classList.remove('ml-dragging')
-        if (reduced()) {
+        if (reducedMotion()) {
             done()
         } else {
             item.animate({translate: [from, '0px 0px']}, {duration: SETTLE, easing: EASE}).finished.then(done, done)
@@ -224,27 +225,22 @@ export function mountReorder(list: HTMLElement, onChange: (item: HTMLElement) =>
         onChange(item)
     }
 
-    list.addEventListener('pointerdown', onPointerDown)
-    list.addEventListener('pointermove', onPointerMove)
-    list.addEventListener('pointerup', onPointerUp)
-    list.addEventListener('pointercancel', onPointerUp)
-    list.addEventListener('contextmenu', onContextMenu)
-    list.addEventListener('dragstart', onDragStart)
-    touchRoot.addEventListener('touchmove', onTouchMove, {passive: false})
-    list.addEventListener('keydown', onKeyDown)
+    const abort = new AbortController()
+    const {signal} = abort
+    list.addEventListener('pointerdown', onPointerDown, {signal})
+    list.addEventListener('pointermove', onPointerMove, {signal})
+    list.addEventListener('pointerup', onPointerUp, {signal})
+    list.addEventListener('pointercancel', onPointerUp, {signal})
+    list.addEventListener('contextmenu', onContextMenu, {signal})
+    list.addEventListener('dragstart', onDragStart, {signal})
+    touchRoot.addEventListener('touchmove', onTouchMove, {passive: false, signal})
+    list.addEventListener('keydown', onKeyDown, {signal})
 
     return {
         destroy() {
             cancelPending()
             drop()
-            list.removeEventListener('pointerdown', onPointerDown)
-            list.removeEventListener('pointermove', onPointerMove)
-            list.removeEventListener('pointerup', onPointerUp)
-            list.removeEventListener('pointercancel', onPointerUp)
-            list.removeEventListener('contextmenu', onContextMenu)
-            list.removeEventListener('dragstart', onDragStart)
-            touchRoot.removeEventListener('touchmove', onTouchMove)
-            list.removeEventListener('keydown', onKeyDown)
+            abort.abort()
         },
     }
 }

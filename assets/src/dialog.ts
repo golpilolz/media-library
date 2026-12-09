@@ -61,8 +61,8 @@ export const closeOnCancel = (dialog: HTMLDialogElement, signal: AbortSignal) =>
 }
 
 // Fill `dialog` and open it. A button's action may be async: it keeps the dialog open
-// (and shows the error's message) when it throws, or when it returns false.
-export const openDialog = (dialog: HTMLDialogElement, title: string, body: string, buttons: DialogButton[], className = '') => {
+// (and shows the error's message) when it throws.
+export const openDialog = (dialog: HTMLDialogElement, title: string, body: string, buttons: DialogButton[], className = ''): HTMLDialogElement => {
     // No <form> here: the widget usually sits inside the page's Symfony form, where a nested
     // <form> is dropped by the HTML parser. All buttons are type="button" for the same reason.
     dialog.className = `ml-dialog ${className}`
@@ -80,9 +80,7 @@ export const openDialog = (dialog: HTMLDialogElement, title: string, body: strin
         error.hidden = true
         element.disabled = true
         try {
-            if (button.action && await button.action(dialog) === false) {
-                return
-            }
+            await button.action?.(dialog)
             closeDialog(dialog)
         } catch (e) {
             error.textContent = e instanceof Error ? e.message : LANG.errorAction
@@ -108,17 +106,26 @@ export const openDialog = (dialog: HTMLDialogElement, title: string, body: strin
     })
 
     showDialog(dialog)
+    return dialog
 }
 
-export const labelForm = (value = ''): string => `<label class="ml-label">${LANG.label}
-    <input type="text" class="ml-input" name="title" value="${escapeHtml(value)}" required autofocus>
+export const nameField = (value = ''): string => `<label class="ml-label">${LANG.name}
+    <input type="text" class="ml-input" name="name" value="${escapeHtml(value)}" required autofocus>
 </label>`
 
-// The trimmed value of labelForm()'s input; throws (shown in the dialog) when it's blank.
-export const readTitle = (dialog: HTMLDialogElement): string => {
-    const title = dialog.querySelector<HTMLInputElement>('[name="title"]').value.trim()
-    if (title === '') {
-        throw new Error(LANG.emptyLabel)
+// The trimmed value of nameField()'s input; throws (shown in the dialog) when it's blank.
+export const readName = (dialog: HTMLDialogElement): string => {
+    const name = dialog.querySelector<HTMLInputElement>('[name="name"]').value.trim()
+    if (name === '') {
+        throw new Error(LANG.emptyName)
     }
-    return title
+    return name
+}
+
+// As in the Finder: the name is selected without its extension, ready to be typed over.
+export const selectName = (dialog: HTMLDialogElement) => {
+    const input = dialog.querySelector<HTMLInputElement>('[name="name"]')
+    const dot = input.value.lastIndexOf('.')
+    input.focus()
+    input.setSelectionRange(0, dot > 0 ? dot : input.value.length)
 }

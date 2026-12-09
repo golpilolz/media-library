@@ -5,8 +5,9 @@
 // The panel only gets a transform while it's dragged or springing: the context menu is closed
 // first, so the transform can't offset it (see CLAUDE.md).
 
+import {clamp, reducedMotion, trackPointer} from './utils.js'
+
 const PHONE = '(max-width: 640px)'
-const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
 
 export type Sheet = {
     // Stop any spring and drop the inline styles (before the dialog closes or reopens).
@@ -34,21 +35,25 @@ export const mountSheet = (panel: HTMLElement, handle: HTMLElement, {signal, onS
     const apply = () => {
         panel.style.transform = `translateY(${y}px)`
         // Read by the ::backdrop to fade with the drag (browsers where it inherits from the panel).
-        panel.style.setProperty('--ml-sheet-progress', String(Math.min(Math.max(y / panel.offsetHeight, 0), 1)))
+        panel.style.setProperty('--ml-sheet-progress', String(clamp(y / panel.offsetHeight, 0, 1)))
+    }
+
+    const clearStyles = () => {
+        panel.style.removeProperty('transform')
+        panel.style.removeProperty('--ml-sheet-progress')
     }
 
     const reset = () => {
         cancelAnimationFrame(frame)
         frame = 0
         y = 0
-        panel.style.removeProperty('transform')
-        panel.style.removeProperty('--ml-sheet-progress')
+        clearStyles()
     }
 
     // Spring in Apple's terms: `response` (s, how fast it gets there), `damping` (1 = no bounce).
     const spring = (target: number, velocity: number, response: number, damping: number, done?: () => void) => {
         cancelAnimationFrame(frame)
-        if (matchMedia(REDUCED_MOTION).matches) {
+        if (reducedMotion()) {
             y = target
             apply()
             done?.()
@@ -113,9 +118,6 @@ export const mountSheet = (panel: HTMLElement, handle: HTMLElement, {signal, onS
             apply()
         }
         const end = (e: PointerEvent) => {
-            handle.removeEventListener('pointermove', move)
-            handle.removeEventListener('pointerup', end)
-            handle.removeEventListener('pointercancel', end)
             const first = history[0]
             const last = history[history.length - 1]
             // A finger that stopped before lifting carries no velocity.
@@ -127,16 +129,10 @@ export const mountSheet = (panel: HTMLElement, handle: HTMLElement, {signal, onS
                 spring(height, Math.max(velocity, 0), .3, 1, onDismiss)
             } else {
                 // Back up, a slight bounce: the gesture carried momentum.
-                spring(0, velocity, .3, .8, () => {
-                    panel.style.removeProperty('transform')
-                    panel.style.removeProperty('--ml-sheet-progress')
-                })
+                spring(0, velocity, .3, .8, clearStyles)
             }
         }
-        handle.setPointerCapture(event.pointerId)
-        handle.addEventListener('pointermove', move)
-        handle.addEventListener('pointerup', end)
-        handle.addEventListener('pointercancel', end)
+        trackPointer(handle, event.pointerId, move, end)
     }, {signal})
 
     return {reset}

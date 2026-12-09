@@ -2,7 +2,7 @@
 
 import type {CropRect, MediaFile} from './types.js'
 import {LANG} from './lang.js'
-import {clamp, escapeHtml, extension} from './utils.js'
+import {clamp, escapeHtml, extension, trackPointer} from './utils.js'
 
 // Images a canvas can re-encode, and the MIME type it writes them in.
 export const CROP_TYPES: Record<string, string> = {jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp'}
@@ -170,14 +170,8 @@ export const mountCropper = (dialog: HTMLDialogElement): Cropper => {
                 crop = start
                 draw()
             }
-            stage.removeEventListener('pointermove', move)
-            stage.removeEventListener('pointerup', end)
-            stage.removeEventListener('pointercancel', end)
         }
-        stage.setPointerCapture(event.pointerId)
-        stage.addEventListener('pointermove', move)
-        stage.addEventListener('pointerup', end)
-        stage.addEventListener('pointercancel', end)
+        trackPointer(stage, event.pointerId, move, end)
     })
 
     // Arrow keys move the box (Shift: 10 times faster).

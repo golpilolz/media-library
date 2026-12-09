@@ -1,13 +1,15 @@
 // Calls to the bundle's endpoints. They answer {"result": "success", …}; anything else
 // (or an HTTP error) rejects with an HttpError: the server message, or the HTTP status.
 
+import type {MediaFile, MediaFileInfo} from './types.js'
+
 export class HttpError extends Error {
     constructor(message: string, readonly status: number) {
         super(message)
     }
 }
 
-import type {MediaFile, MediaFileInfo} from './types.js'
+const ACCEPT_JSON = {Accept: 'application/json'}
 
 const send = async (url: string, init: RequestInit): Promise<any> => {
     const response = await fetch(url, init)
@@ -18,10 +20,8 @@ const send = async (url: string, init: RequestInit): Promise<any> => {
     return json
 }
 
-// Header carrying the widget's CSRF token on write requests (empty token: CSRF protection is off).
-export const CSRF_HEADER = 'X-CSRF-Token'
-
-const csrfHeaders = (csrfToken: string): Record<string, string> => csrfToken === '' ? {} : {[CSRF_HEADER]: csrfToken}
+// The widget's CSRF token on write requests (empty token: CSRF protection is off).
+export const csrfHeaders = (csrfToken: string): Record<string, string> => csrfToken === '' ? {} : {'X-CSRF-Token': csrfToken}
 
 // A file of an endpoint response, without the extra keys (e.g. upload's `parent`).
 export const toMediaFile = ({id, name, url, size = null, width = null, height = null}: any): MediaFile =>
@@ -36,12 +36,12 @@ export const withQuery = (url: string, params: Record<string, string>): string =
 
 // GET `url`?folder=<id>: the files of one folder (folder_files endpoint), loaded when it's opened.
 export const fetchFolderFiles = async (url: string, folder: number): Promise<MediaFile[]> => {
-    const json = await send(withQuery(url, {folder: String(folder)}), {headers: {Accept: 'application/json'}})
+    const json = await send(withQuery(url, {folder: String(folder)}), {headers: ACCEPT_JSON})
     return (json.files ?? []).map(toMediaFile)
 }
 
 export const fetchJson = async <T>(url: string): Promise<T> => {
-    const response = await fetch(url, {headers: {Accept: 'application/json'}})
+    const response = await fetch(url, {headers: ACCEPT_JSON})
     if (!response.ok) {
         throw new Error(`${response.status} ${response.statusText}`)
     }
@@ -50,7 +50,7 @@ export const fetchJson = async <T>(url: string): Promise<T> => {
 
 export const postJson = (url: string, body: object, csrfToken = ''): Promise<any> => send(url, {
     method: 'POST',
-    headers: {'Content-Type': 'application/json', Accept: 'application/json', ...csrfHeaders(csrfToken)},
+    headers: {'Content-Type': 'application/json', ...ACCEPT_JSON, ...csrfHeaders(csrfToken)},
     body: JSON.stringify(body),
 })
 
@@ -59,14 +59,12 @@ export const uploadFile = async (url: string, file: Blob, name: string, folder: 
     const formData = new FormData()
     formData.append('file', file, name)
     formData.append('folder', String(folder))
-    const json = await send(url, {method: 'POST', headers: {Accept: 'application/json', ...csrfHeaders(csrfToken)}, body: formData})
+    const json = await send(url, {method: 'POST', headers: {...ACCEPT_JSON, ...csrfHeaders(csrfToken)}, body: formData})
     return toMediaFile(json.file)
 }
 
 // GET `url`?file=<id>: the file details of the file_info endpoint.
 export const fetchFileInfo = async (url: string, id: number): Promise<MediaFileInfo> => {
-    const target = new URL(url, window.location.href)
-    target.searchParams.set('file', String(id))
-    const json = await send(target.toString(), {headers: {Accept: 'application/json'}})
+    const json = await send(withQuery(url, {file: String(id)}), {headers: ACCEPT_JSON})
     return json.file
 }

@@ -3,7 +3,7 @@
 import type {MediaFile} from './types.js'
 import {LANG} from './lang.js'
 import {ROOT} from './utils.js'
-import {CSRF_HEADER, toMediaFile} from './api.js'
+import {csrfHeaders, toMediaFile} from './api.js'
 
 export interface UploadZone {
     // Upload files picked with the "Importer" button into the current folder.
@@ -40,11 +40,11 @@ export const createUploadZone = async (options: UploadOptions): Promise<UploadZo
     const folderOf = (file: File): number => folders.get(file) ?? targetFolderId
     const dropzone = new Dropzone(options.element, {
         url: options.url,
-        headers: options.csrfToken === '' ? undefined : {[CSRF_HEADER]: options.csrfToken},
+        headers: csrfHeaders(options.csrfToken),
         previewsContainer: options.previews,
         clickable: false,
         // Files belong to a folder: the root has none to store them in.
-        accept: (file: File, done: (error?: string) => void) => done(folderOf(file) === ROOT ? LANG.errorUploadRoot : undefined),
+        accept: (file: File, done: (error?: string) => void) => done(folderOf(file) === ROOT ? LANG.uploadRoot : undefined),
         // No resizeWidth/resizeHeight: Dropzone would re-encode every raster image through a canvas
         // (lossy JPEG, GIF/AVIF turned into PNG data under their own extension).
         previewTemplate: `<div class="dz-preview dz-file-preview">
@@ -63,7 +63,7 @@ export const createUploadZone = async (options: UploadOptions): Promise<UploadZo
         formData.append('folder', String(folderOf(file)))
         options.onSending(file, folderOf(file), xhr, formData)
     })
-    dropzone.on('success', (file: File, json: any) => {
+    dropzone.on('success', (_file: File, json: any) => {
         if (json?.result !== 'success') {
             console.error(json)
             options.onError(LANG.errorUpload)
@@ -71,9 +71,9 @@ export const createUploadZone = async (options: UploadOptions): Promise<UploadZo
         }
         options.onUploaded(toMediaFile(json.file), json.file.parent)
     })
-    dropzone.on('error', (file: File, message: unknown) => {
+    dropzone.on('error', (_file: File, message: unknown) => {
         console.error(message)
-        options.onError(message === LANG.errorUploadRoot ? LANG.errorUploadRoot : LANG.errorUpload)
+        options.onError(message === LANG.uploadRoot ? LANG.uploadRoot : LANG.errorUpload)
     })
     dropzone.on('complete', (file: any) => file.previewElement?.remove())
 

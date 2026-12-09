@@ -47,6 +47,23 @@ export const byName = (asc: boolean) => (a: { name: string }, b: { name: string 
 
 export const clamp = (value: number, min: number, max: number): number => Math.min(Math.max(value, min), max)
 
+export const reducedMotion = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches
+
+// Follow one pointer until it's released: `move` on each pointermove, `end` on pointerup/cancel.
+export const trackPointer = (element: HTMLElement, pointerId: number, move: (event: PointerEvent) => void, end: (event: PointerEvent) => void) => {
+    const abort = new AbortController()
+    const stop = (event: PointerEvent) => {
+        abort.abort()
+        end(event)
+    }
+    element.setPointerCapture(pointerId)
+    element.addEventListener('pointermove', move, {signal: abort.signal})
+    element.addEventListener('pointerup', stop, {signal: abort.signal})
+    element.addEventListener('pointercancel', stop, {signal: abort.signal})
+}
+
+export const CLOSE_ICON = '<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>'
+
 // 1536 -> "1,5 Ko" (LANG units, base 1024).
 export const formatSize = (bytes: number): string => {
     const units = LANG.sizeUnits

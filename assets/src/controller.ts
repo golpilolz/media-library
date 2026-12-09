@@ -1,17 +1,15 @@
-'use strict';
-
 import {Controller} from '@hotwired/stimulus';
-import type {MediaFile, MediaFileInfo, MediaFolder, MenuItem, DialogButton} from './types.js'
+import type {MediaFile, MediaFileInfo, MediaFolder, MenuItem} from './types.js'
 import {LANG} from './lang.js'
-import {byName, escapeHtml, EVENT_PREFIX, extension, fileMeta, iconFor, isImage, ROOT} from './utils.js'
+import {byName, escapeHtml, EVENT_PREFIX, extension, isImage, ROOT} from './utils.js'
 import {fetchFileInfo, fetchFolderFiles, fetchJson, HttpError, postJson, uploadFile, withQuery} from './api.js'
-import {closeDialog, closeOnCancel, labelForm, openDialog, readTitle, showDialog} from './dialog.js'
-import {closeContextMenu, isContextMenuOpen, openContextMenu} from './context-menu.js'
-import {layoutTemplate, previewTemplate} from './templates.js'
+import {closeDialog, closeOnCancel, nameField, openDialog, readName, selectName, showDialog} from './dialog.js'
+import {closeContextMenu, openContextMenu} from './context-menu.js'
+import {emptyState, errorToast, fileTile, folderTile, gridStatus, layoutTemplate, moveRow, previewTemplate} from './templates.js'
 import {infoTemplate} from './info.js'
 import {createUploadZone, type UploadZone} from './upload.js'
 import {mountSheet, type Sheet} from './sheet.js'
-import {CROP_TYPES, cropTemplate, cropToBlob, isCroppable, mountCropper, type Cropper} from './crop.js'
+import {CROP_TYPES, cropTemplate, cropToBlob, isCroppable, mountCropper} from './crop.js'
 import {mountReorder, type Reorder} from './reorder.js'
 
 // The popup's Stimulus controller: state, rendering and actions. Markup and the
@@ -62,22 +60,17 @@ export default class extends Controller {
     private activeFolderId: number = ROOT
     private openFolderIds = new Set<number>()
     private selectedFileIds = new Set<number>()
-    private highlightedFolderId: number | null = null
     private sortAsc = true
-    private rendered = false
+    // Set once the popup's layout is rendered and its listeners bound.
     private abort: AbortController | null = null
     private dropzone: UploadZone | null = null
     private sheet: Sheet | null = null
     private reorder: Reorder | null = null
-    // Set by a swipe that took the sheet off screen: close() then skips the exit animation.
-    private swiped = false
     // Bumped by every open()/close(): an open() whose await resumes after a newer
     // open() or a close() must stop, or it would re-render or attach a second Dropzone.
     private session = 0
     // What "Retirer" / "Tout retirer" took out of the field, while its undo is offered.
-    private undoIds: number[] = []
-    private undoPreview = ''
-    private undoTimer = 0
+    private undoable: { ids: number[], preview: string, timer: number } | null = null
     private opened = false
     // Pointer of the last press in the popup ("touch": a tap opens a folder), and until when a
     // dblclick is ignored (the second tap of a habitual double tap lands in the opened folder).
@@ -88,7 +81,7 @@ export default class extends Controller {
     private failedFiles = new WeakSet<MediaFolder>()
 
     connect() {
-        this.toggleButtons()
+        this.renderField()
         if (this.multipleValue && this.hasPreviewTarget) {
             this.reorder = mountReorder(this.previewTarget, item => this.reordered(item))
         }
@@ -96,7 +89,7 @@ export default class extends Controller {
     }
 
     disconnect() {
-        clearTimeout(this.undoTimer)
+        clearTimeout(this.undoable?.timer)
         this.reorder?.destroy()
         this.reorder = null
         this.teardown()
@@ -106,10 +99,9 @@ export default class extends Controller {
 
     async open() {
         const session = ++this.session
-        if (!this.rendered) {
+        if (!this.abort) {
             this.contentTarget.innerHTML = layoutTemplate(this.uploadUrlValue !== '')
             this.bindEvents()
-            this.rendered = true
         }
         this.hideUndo()
         this.selectedFileIds = new Set(this.inputValues())
@@ -117,11 +109,8 @@ export default class extends Controller {
         // The chrome stays usable while loading (close, swipe the sheet): only the tree and the
         // grid wait, and the grid says so.
         this.find('.ml-tree').replaceChildren()
-        this.find('.ml-content').innerHTML = `<p class="ml-grid-status" role="status"><span class="ml-spinner" aria-hidden="true"></span>${LANG.loadingLibrary}</p>`
-        const uploadButton = this.contentTarget.querySelector<HTMLButtonElement>('[data-ml-action="upload"]')
-        if (uploadButton) {
-            uploadButton.disabled = true
-        }
+        this.find('.ml-content').innerHTML = gridStatus(LANG.loadingLibrary)
+        this.renderUploadButton()
 
         // A native modal <dialog>: top layer, inert page behind, focus kept inside, Escape = cancel.
         this.sheet?.reset()
@@ -142,8 +131,7 @@ export default class extends Controller {
             return
         }
         if (folders === null) {
-            this.find('.ml-content').innerHTML = `<p class="ml-grid-status" role="alert">${LANG.errorLoadLibrary}
-                <button type="button" class="ml-btn" data-ml-action="reload">${LANG.retry}</button></p>`
+            this.find('.ml-content').innerHTML = gridStatus(LANG.errorLoadLibrary, 'reload')
             this.dispatchEvent('showPopup')
             return
         }
@@ -152,24 +140,13 @@ export default class extends Controller {
         this.render()
         void this.loadFiles(this.activeFolderId)
         await this.initDropzone(session)
+        this.renderUploadButton()
         this.dispatchEvent('showPopup')
     }
 
     // Also run when the dialog closes on its own (a browser may force-close it on Escape).
     close() {
-        if (!this.opened) {
-            return
-        }
-        this.opened = false
-        this.session++
-        this.closeContextMenu()
-        this.clearAlerts()
-        this.destroyDropzone()
-        this.sheet?.reset()
-        // The focus goes back once the dialog is closed: the page is inert until then.
-        closeDialog(this.popupTarget, () => this.focusOpener(), !this.swiped)
-        this.swiped = false
-        this.dispatchEvent('closePopup')
+        this.closePopup()
     }
 
     clear() {
@@ -183,19 +160,35 @@ export default class extends Controller {
     // Put back what the last clear() removed: the ids and their previews (the files may not be
     // loaded in the popup, so the preview markup is kept as it was).
     undo() {
-        const ids = this.undoIds
-        if (ids.length === 0) {
+        if (!this.undoable) {
             return
         }
-        const preview = this.undoPreview
-        this.hideUndo()
-        this.writeInputs(ids)
-        if (this.hasPreviewTarget) {
-            this.previewTarget.innerHTML = preview
-        }
-        this.toggleButtons()
+        const {ids, preview} = this.undoable
+        this.writeValue(ids, preview)
         this.dispatchEvent('restore', {ids})
         this.element.querySelector<HTMLElement>(`[data-action~="${this.identifier}#clear"]`)?.focus({preventScroll: true})
+    }
+
+    // Multiple: remove one file from the selection (preview tile's × button).
+    remove({params: {id}}: { params: { id: number } }) {
+        this.unselect(id)
+        this.dispatchEvent('remove', {id})
+    }
+
+    // `animate` false: a swipe already took the sheet off screen.
+    private closePopup(animate = true) {
+        if (!this.opened) {
+            return
+        }
+        this.opened = false
+        this.session++
+        closeContextMenu(this.menu)
+        this.clearToasts()
+        this.destroyDropzone()
+        this.sheet?.reset()
+        // The focus goes back once the dialog is closed: the page is inert until then.
+        closeDialog(this.popupTarget, () => this.focusOpener(), animate)
+        this.dispatchEvent('closePopup')
     }
 
     // Undo for a few seconds (8s, or until the focus leaves it: there's time to reach it with the
@@ -204,41 +197,32 @@ export default class extends Controller {
         if (!this.hasUndoTarget || ids.length === 0) {
             return
         }
-        this.undoIds = ids
-        this.undoPreview = preview
-        this.undoTarget.hidden = false
-        const button = this.undoTarget.querySelector('button')
-        button?.focus({preventScroll: true})
-        clearTimeout(this.undoTimer)
-        this.undoTimer = window.setTimeout(() => {
+        clearTimeout(this.undoable?.timer)
+        const timer = window.setTimeout(() => {
             if (this.undoTarget.contains(document.activeElement)) {
                 // Unless another clear() replaced this undo in the meantime.
-                this.undoTarget.addEventListener('focusout', () => this.undoIds === ids && this.hideUndo(), {once: true})
+                this.undoTarget.addEventListener('focusout', () => this.undoable?.ids === ids && this.hideUndo(), {once: true})
             } else {
                 this.hideUndo()
             }
         }, 8000)
+        this.undoable = {ids, preview, timer}
+        this.undoTarget.hidden = false
+        this.undoTarget.querySelector('button')?.focus({preventScroll: true})
     }
 
     // Any other change to the field ends the undo.
     private hideUndo() {
-        clearTimeout(this.undoTimer)
-        this.undoIds = []
-        this.undoPreview = ''
+        clearTimeout(this.undoable?.timer)
+        this.undoable = null
         if (!this.hasUndoTarget || this.undoTarget.hidden) {
             return
         }
         const focused = this.undoTarget.contains(document.activeElement)
         this.undoTarget.hidden = true
         if (focused) {
-            [...this.emptyTargets].find(element => !element.hidden)?.focus({preventScroll: true})
+            this.emptyTargets.find(element => !element.hidden)?.focus({preventScroll: true})
         }
-    }
-
-    // Multiple: remove one file from the selection (preview tile's × button).
-    remove({params: {id}}: { params: { id: number } }) {
-        this.unselect(id)
-        this.dispatchEvent('remove', {id})
     }
 
     // ---- Data ------------------------------------------------------------
@@ -269,26 +253,32 @@ export default class extends Controller {
         return this.folders.filter(folder => folder.parent === parent)
     }
 
-    private getFile(id: number): MediaFile | undefined {
-        for (const folder of this.folders) {
-            const file = folder.files?.find(file => file.id === id)
-            if (file) {
-                return file
-            }
-        }
-        return undefined
-    }
-
     private getFileFolder(id: number): MediaFolder | undefined {
         return this.folders.find(folder => folder.files?.some(file => file.id === id))
     }
 
-    private openAncestors(id: number) {
-        let folder = this.getFolder(id)
-        while (folder && folder.parent !== ROOT) {
-            this.openFolderIds.add(folder.parent)
-            folder = this.getFolder(folder.parent)
+    private getFile(id: number): MediaFile | undefined {
+        return this.getFileFolder(id)?.files.find(file => file.id === id)
+    }
+
+    // The folders from the top level down to `id` (empty for the root).
+    private path(id: number): MediaFolder[] {
+        const path: MediaFolder[] = []
+        for (let folder = this.getFolder(id); folder; folder = this.getFolder(folder.parent)) {
+            path.unshift(folder)
         }
+        return path
+    }
+
+    private openAncestors(id: number) {
+        this.path(id).slice(0, -1).forEach(folder => this.openFolderIds.add(folder.id))
+    }
+
+    // The folders under `parent`, by name, as nested <ul>s: `row` renders one folder's <li>
+    // around the markup of its own children ('' without any).
+    private folderList(parent: number, row: (folder: MediaFolder, children: string) => string): string {
+        const children = this.getChildFolders(parent).sort(byName(true))
+        return children.length === 0 ? '' : `<ul>${children.map(folder => row(folder, this.folderList(folder.id, row))).join('')}</ul>`
     }
 
     // ---- Rendering -------------------------------------------------------
@@ -301,40 +291,18 @@ export default class extends Controller {
     }
 
     // A file needs a folder: at the root the button is disabled (and says why) instead of failing.
-    // Under "Ce dossier est vide": what can be done here. Upload has a visible button (the
-    // toolbar's is an icon whose name is only a tooltip, absent on touch screens), and the drag
-    // hint only shows where there's a mouse to drag with. At the root, which can't hold files,
-    // the way forward is a folder.
-    private emptyActions(): string {
-        const upload = this.uploadUrlValue !== ''
-        if (this.activeFolderId === ROOT) {
-            return `${upload ? `<p class="ml-empty-hint">${LANG.emptyRoot}</p>` : ''}
-                <button type="button" class="ml-btn ml-btn-primary ml-empty-action" data-ml-action="new-folder">${LANG.newFolder}</button>`
-        }
-        if (!upload) {
-            return ''
-        }
-        return `<button type="button" class="ml-btn ml-btn-primary ml-empty-action" data-ml-action="upload">${LANG.upload}</button>
-            <p class="ml-empty-hint ml-empty-hint--drop">${LANG.emptyFolderDrop}</p>`
-    }
-
+    // It's also disabled until Dropzone is loaded.
     private renderUploadButton() {
-        const button = this.contentTarget.querySelector<HTMLButtonElement>('[data-ml-action="upload"]')
+        const button = this.contentTarget.querySelector<HTMLButtonElement>('.ml-toolbar [data-ml-action="upload"]')
         if (button) {
             const root = this.activeFolderId === ROOT
-            button.disabled = root
-            button.title = root ? LANG.uploadRootDisabled : LANG.upload
+            button.disabled = root || !this.dropzone
+            button.title = root ? LANG.uploadRoot : LANG.upload
         }
     }
 
     private renderBreadcrumb() {
-        const path: MediaFolder[] = []
-        let folder = this.getFolder(this.activeFolderId)
-        while (folder) {
-            path.unshift(folder)
-            folder = this.getFolder(folder.parent)
-        }
-        const crumbs = [{id: ROOT, name: LANG.root}, ...path]
+        const crumbs = [{id: ROOT, name: LANG.root}, ...this.path(this.activeFolderId)]
         const breadcrumb = this.find('.ml-breadcrumb')
         // A crumb that had the focus is replaced: hand it to the grid of the folder it opened.
         if (breadcrumb.contains(document.activeElement)) {
@@ -342,7 +310,7 @@ export default class extends Controller {
         }
         breadcrumb.innerHTML = crumbs.map((crumb, index) => index === crumbs.length - 1
             ? `<span class="ml-crumb ml-crumb--current" aria-current="page">${escapeHtml(crumb.name)}</span>`
-            : `<button type="button" class="ml-crumb" data-ml-action="navigate" data-folder-id="${crumb.id}">${escapeHtml(crumb.name)}</button><span class="ml-crumb-separator" aria-hidden="true">›</span>`).join('')
+            : `<button type="button" class="ml-crumb" data-ml-action="navigate" data-folder-id="${crumb.id}">${escapeHtml(crumb.name)}</button><span class="ml-crumb-separator icon-chevron" aria-hidden="true"></span>`).join('')
         const search = this.find<HTMLInputElement>('.ml-search')
         search.placeholder = LANG.searchIn(crumbs[crumbs.length - 1].name)
         search.setAttribute('aria-label', search.placeholder)
@@ -356,24 +324,17 @@ export default class extends Controller {
 
     private renderTree() {
         const tree = this.find('.ml-tree')
-        const branch = (parent: number): string => {
-            const children = this.getChildFolders(parent).sort(byName(true))
-            if (children.length === 0) {
-                return ''
-            }
-            return `<ul>${children.map(folder => {
-                const hasChildren = this.getChildFolders(folder.id).length > 0
-                const open = this.openFolderIds.has(folder.id)
-                const classes = ['ml-tree-item', open ? 'open' : '', folder.id === this.activeFolderId ? 'active' : ''].join(' ')
-                return `<li class="${classes}" data-folder-id="${folder.id}">
-                    ${hasChildren ? `<button type="button" class="ml-expand" data-ml-action="toggle" aria-label="${open ? LANG.collapse : LANG.expand} ${escapeHtml(folder.name)}" aria-expanded="${open}">›</button>` : '<span class="ml-expand"></span>'}
-                    ${label(folder.id, folder.name, open ? 'icon-folder-open' : 'icon-folder')}
-                    ${hasChildren ? branch(folder.id) : ''}
-                </li>`
-            }).join('')}</ul>`
-        }
         const label = (id: number, name: string, icon: string) =>
             `<button type="button" class="ml-tree-label" data-ml-action="navigate"${id === this.activeFolderId ? ' aria-current="true"' : ''}><span class="${icon}" aria-hidden="true"></span> ${escapeHtml(name)}</button>`
+        const row = (folder: MediaFolder, children: string): string => {
+            const open = this.openFolderIds.has(folder.id)
+            const classes = ['ml-tree-item', open ? 'open' : '', folder.id === this.activeFolderId ? 'active' : ''].join(' ')
+            return `<li class="${classes}" data-folder-id="${folder.id}">
+                ${children ? `<button type="button" class="ml-expand" data-ml-action="toggle" aria-label="${open ? LANG.collapse : LANG.expand} ${escapeHtml(folder.name)}" aria-expanded="${open}"><span class="icon-chevron" aria-hidden="true"></span></button>` : '<span class="ml-expand"></span>'}
+                ${label(folder.id, folder.name, open ? 'icon-folder-open' : 'icon-folder')}
+                ${children}
+            </li>`
+        }
 
         // Keep the focus on the same row's button through the re-render.
         const focused = tree.contains(document.activeElement) ? document.activeElement as HTMLElement : null
@@ -383,7 +344,7 @@ export default class extends Controller {
         tree.innerHTML = `<ul><li class="ml-tree-item open ${this.activeFolderId === ROOT ? 'active' : ''}" data-folder-id="${ROOT}">
             <span class="ml-expand"></span>
             ${label(ROOT, LANG.root, 'icon-folder-open')}
-            ${branch(ROOT)}
+            ${this.folderList(ROOT, row)}
         </li></ul>`
 
         if (focusedId !== undefined) {
@@ -393,59 +354,29 @@ export default class extends Controller {
 
     private renderContent() {
         const content = this.find('.ml-content')
+        const current = this.getFolder(this.activeFolderId)
         const folders = this.getChildFolders(this.activeFolderId).sort(byName(this.sortAsc))
-        const files = [...(this.getFolder(this.activeFolderId)?.files ?? [])].sort(byName(this.sortAsc))
+        const files = [...(current?.files ?? [])].sort(byName(this.sortAsc))
 
-        this.highlightedFolderId = null
         // A focused tile is about to be replaced: keep the focus in the grid.
         if (content.contains(document.activeElement)) {
             content.focus({preventScroll: true})
         }
 
-        // Tiles are buttons: Tab reaches them, Space/Enter select a file (aria-pressed), Enter
-        // opens a folder, the ContextMenu key (or Shift+F10) opens the actions menu.
-        const folderTiles = folders.map(folder => `
-            <button type="button" class="ml-item ml-folder" data-folder-id="${folder.id}" title="${escapeHtml(folder.name)}">
-                <span class="ml-thumb ml-thumb--folder"><span class="icon-folder" aria-hidden="true"></span></span>
-                <span class="ml-title">${escapeHtml(folder.name)}</span>
-            </button>`).join('')
-
-        // Files not loaded yet (lazy mode): the subfolders, then a spinner, or the error and a retry.
-        const current = this.getFolder(this.activeFolderId)
         if (current && current.files === undefined) {
-            content.innerHTML = folderTiles + (this.failedFiles.has(current)
-                ? `<p class="ml-grid-status" role="alert">${LANG.errorLoadFolder}
-                    <button type="button" class="ml-btn" data-ml-action="retry">${LANG.retry}</button></p>`
-                : `<p class="ml-grid-status" role="status"><span class="ml-spinner" aria-hidden="true"></span>${LANG.loadingFolder}</p>`)
-            this.updateFooter()
-            return
+            // Files not loaded yet (lazy mode): the subfolders, then a spinner, or the error and a retry.
+            content.innerHTML = folders.map(folderTile).join('') + (this.failedFiles.has(current)
+                ? gridStatus(LANG.errorLoadFolder, 'retry')
+                : gridStatus(LANG.loadingFolder))
+        } else if (folders.length === 0 && files.length === 0) {
+            content.innerHTML = emptyState(this.activeFolderId === ROOT, this.uploadUrlValue !== '')
+        } else {
+            content.innerHTML = folders.map(folderTile).join('')
+                + files.map(file => fileTile(file, this.selectedFileIds.has(file.id))).join('')
+                + '<p class="ml-no-results" role="status" hidden></p>'
+            // The search survives a re-render in the same folder (rename, upload, move, sort…).
+            this.filter(this.find<HTMLInputElement>('.ml-search').value)
         }
-
-        if (folders.length === 0 && files.length === 0) {
-            content.innerHTML = `<div class="ml-empty">
-                <span class="ml-empty-icon icon-folder-open" aria-hidden="true"></span>
-                <p class="ml-empty-title">${LANG.emptyFolder}</p>
-                ${this.emptyActions()}
-            </div>`
-            this.updateFooter()
-            return
-        }
-
-        content.innerHTML = folderTiles
-            + files.map(file => {
-                const selected = this.selectedFileIds.has(file.id)
-                return `
-            <button type="button" class="ml-item ml-file ${selected ? 'active' : ''}" aria-pressed="${selected}" data-file-id="${file.id}" title="${escapeHtml(file.name)}">
-                <span class="ml-thumb ml-thumb--${isImage(file) ? 'picture' : iconFor(file)}">
-                    ${isImage(file) ? `<img src="${escapeHtml(file.url)}" alt="" loading="lazy" decoding="async">` : ''}
-                </span>
-                <span class="ml-title">${escapeHtml(file.name)}</span>
-                ${fileMeta(file).length ? `<span class="ml-meta">${fileMeta(file).map(part => `<span>${escapeHtml(part)}</span>`).join('<span class="ml-meta-sep"> · </span>')}</span>` : ''}
-            </button>`
-            }).join('')
-            + '<p class="ml-no-results" role="status" hidden></p>'
-        // The search survives a re-render in the same folder (rename, upload, move, sort…).
-        this.filter(this.find<HTMLInputElement>('.ml-search').value)
         this.updateFooter()
     }
 
@@ -495,7 +426,7 @@ export default class extends Controller {
         document.addEventListener('click', event => {
             // The "Actions" and sort buttons open the menu: this same click must not close it.
             if (!(event.target as HTMLElement).closest('.ml-context-menu, [data-ml-action="actions"], [data-ml-action="sort"]')) {
-                this.closeContextMenu()
+                closeContextMenu(this.menu)
             }
         }, {signal})
         // Escape on the panel itself (nested dialogs handle their own): close the menu, else the popup.
@@ -504,29 +435,23 @@ export default class extends Controller {
                 return
             }
             event.preventDefault()
-            const menu = this.find('.ml-context-menu')
-            if (isContextMenuOpen(menu)) {
-                closeContextMenu(menu, true)
-            } else {
-                this.close()
+            if (!closeContextMenu(this.menu, true)) {
+                this.closePopup()
             }
         }, {signal})
         this.popupTarget.addEventListener('close', event => {
             if (event.target === this.popupTarget) {
-                this.close()
+                this.closePopup()
             }
         }, {signal})
-        this.find('.ml-content').addEventListener('scroll', () => this.closeContextMenu(), {signal})
+        this.find('.ml-content').addEventListener('scroll', () => closeContextMenu(this.menu), {signal})
         this.find('.ml-zoom').addEventListener('click', event => closeDialog(event.currentTarget as HTMLDialogElement), {signal})
         closeOnCancel(this.find<HTMLDialogElement>('.ml-zoom'), signal)
         closeOnCancel(this.find<HTMLDialogElement>('.ml-dialog'), signal)
         this.sheet = mountSheet(this.popupTarget, this.find('.ml-header'), {
             signal,
-            onStart: () => this.closeContextMenu(),
-            onDismiss: () => {
-                this.swiped = true
-                this.close()
-            },
+            onStart: () => closeContextMenu(this.menu),
+            onDismiss: () => this.closePopup(false),
         })
     }
 
@@ -538,34 +463,35 @@ export default class extends Controller {
         this.sheet?.reset()
         this.sheet = null
         this.destroyDropzone()
-        this.rendered = false
     }
 
     private onClick(event: MouseEvent) {
         const target = event.target as HTMLElement
-        const action = target.closest<HTMLElement>('[data-ml-action]')?.dataset.mlAction
+        const button = target.closest<HTMLElement>('[data-ml-action]')
         const folderId = Number(target.closest<HTMLElement>('[data-folder-id]')?.dataset.folderId)
 
-        switch (action) {
+        switch (button?.dataset.mlAction) {
             case 'sort': {
                 // One button with a menu: a rarely changed setting doesn't need two toolbar slots.
-                const {left, bottom} = target.closest('[data-ml-action]').getBoundingClientRect()
-                openContextMenu(this.find('.ml-context-menu'), [
+                const {left, bottom} = button.getBoundingClientRect()
+                openContextMenu(this.menu, [
                     {label: LANG.sortAsc, checked: this.sortAsc, action: () => this.setSort(true)},
                     {label: LANG.sortDesc, checked: !this.sortAsc, action: () => this.setSort(false)},
                 ], left, bottom + 4)
                 return
             }
-            case 'open-folder':
-                if (this.highlightedFolderId !== null) {
-                    this.navigate(this.highlightedFolderId)
+            case 'open-folder': {
+                const folder = this.highlightedFolder()
+                if (folder) {
+                    this.navigate(Number(folder.dataset.folderId))
                 }
                 return
+            }
             case 'zoom':
                 this.zoom()
                 return
             case 'actions': {
-                const {left, bottom} = target.closest('[data-ml-action]').getBoundingClientRect()
+                const {left, bottom} = button.getBoundingClientRect()
                 this.openMenu(this.actionTarget(), left, bottom + 4)
                 return
             }
@@ -582,7 +508,7 @@ export default class extends Controller {
                 void this.open()
                 return
             case 'cancel':
-                this.close()
+                this.closePopup()
                 return
             case 'validate':
                 this.select([...this.selectedFileIds])
@@ -595,10 +521,13 @@ export default class extends Controller {
                 return
         }
 
-        if (!target.closest('.ml-content')) {
-            return
+        if (target.closest('.ml-content')) {
+            this.onTileClick(target, event)
         }
+    }
 
+    // A click in the grid: on a folder tile, a file tile, or beside the tiles (clears the selection).
+    private onTileClick(target: HTMLElement, event: MouseEvent) {
         const folder = target.closest<HTMLElement>('.ml-folder')
         const file = target.closest<HTMLElement>('.ml-file')
 
@@ -610,12 +539,10 @@ export default class extends Controller {
         }
         if (folder) {
             this.highlight(folder)
-            this.highlightedFolderId = Number(folder.dataset.folderId)
         } else if (file) {
             this.toggleFile(file)
         } else {
             this.findAll('.ml-content .ml-item.active').forEach(item => this.setActive(item, false))
-            this.highlightedFolderId = null
             this.selectedFileIds.clear()
         }
         this.updateFooter()
@@ -653,6 +580,11 @@ export default class extends Controller {
         this.setActive(item, true)
     }
 
+    // The folder tile a click highlighted, if any.
+    private highlightedFolder(): HTMLElement | null {
+        return this.find('.ml-content .ml-folder.active')
+    }
+
     private toggleFile(item: HTMLElement) {
         const id = Number(item.dataset.fileId)
         if (this.multipleValue) {
@@ -662,7 +594,6 @@ export default class extends Controller {
             return
         }
         this.highlight(item)
-        this.highlightedFolderId = null
         this.selectedFileIds = new Set([id])
     }
 
@@ -692,7 +623,6 @@ export default class extends Controller {
             return pending
         }
         const session = this.session
-        this.failedFiles.delete(folder)
         const load = fetchFolderFiles(this.folderFilesUrlValue, id).then(files => {
             folder.files = files
         }, error => {
@@ -706,7 +636,8 @@ export default class extends Controller {
             }
         })
         this.loadingFiles.set(folder, load)
-        if (this.activeFolderId === id) {
+        // A retry: the grid shows the error until now, the spinner from now on.
+        if (this.failedFiles.delete(folder) && this.activeFolderId === id) {
             this.renderContent()
         }
         return load
@@ -769,24 +700,25 @@ export default class extends Controller {
         const files = kept.map(id => this.getFile(id)).filter((file): file is MediaFile => file !== undefined)
         this.writeValue(kept)
         this.dispatchEvent('select', {files, ids: kept})
-        this.close()
+        this.closePopup()
     }
 
     private inputValues(): number[] {
         return this.inputTargets.map(input => input.value).filter(value => value !== '').map(Number)
     }
 
-    private writeValue(ids: number[]) {
+    // `preview`: the preview markup to show (undo), else built from the files. A file the popup
+    // didn't load keeps its current preview.
+    private writeValue(ids: number[], preview?: string) {
         this.hideUndo()
         this.writeInputs(ids)
         if (this.hasPreviewTarget) {
-            // A file the popup didn't load keeps its current preview.
-            this.previewTarget.innerHTML = ids.map(id => {
+            this.previewTarget.innerHTML = preview ?? ids.map(id => {
                 const file = this.getFile(id)
                 return file ? previewTemplate(file, this.multipleValue, this.identifier, this.reorderHintId()) : this.previewItem(id)?.outerHTML ?? ''
             }).join('')
         }
-        this.toggleButtons()
+        this.renderField()
     }
 
     // Single: one hidden input. Multiple: one hidden input per id (name ends with []); an empty
@@ -807,14 +739,9 @@ export default class extends Controller {
         first.dispatchEvent(new Event('change', {bubbles: true}))
     }
 
-    // Multiple: the preview tiles were reordered (drag or arrow keys): the inputs follow. An id
-    // without a tile (none should be) keeps its place at the end.
+    // Multiple: the preview tiles were reordered (drag or arrow keys): the inputs follow.
     private reordered(item: HTMLElement) {
-        const current = this.inputValues()
-        const tiles = [...this.previewTarget.querySelectorAll<HTMLElement>('.ml-preview-item')]
-            .map(tile => Number(tile.dataset.fileId))
-            .filter(id => current.includes(id))
-        const ids = [...tiles, ...current.filter(id => !tiles.includes(id))]
+        const ids = [...this.previewTarget.querySelectorAll<HTMLElement>('.ml-preview-item')].map(tile => Number(tile.dataset.fileId))
         this.hideUndo()
         this.writeInputs(ids)
         if (this.hasStatusTarget) {
@@ -825,13 +752,14 @@ export default class extends Controller {
 
     // Take a file out of the field's value and its preview (× button, or the file was deleted).
     private unselect(id: number) {
-        if (!this.inputValues().includes(id)) {
+        const ids = this.inputValues()
+        if (!ids.includes(id)) {
             return
         }
         this.hideUndo()
-        this.writeInputs(this.inputValues().filter(value => value !== id))
+        this.writeInputs(ids.filter(value => value !== id))
         this.previewItem(id)?.remove()
-        this.toggleButtons()
+        this.renderField()
     }
 
     // Multiple: the id of the widget's hidden "arrow keys reorder" hint, described by each tile.
@@ -855,12 +783,12 @@ export default class extends Controller {
         item.querySelector('.ml-preview-remove')?.setAttribute('aria-label', `${LANG.remove} ${name}`)
     }
 
-    private toggleButtons() {
-        const filled = this.inputValues().length > 0
-        this.emptyTargets.forEach(element => element.hidden = filled)
-        this.filledTargets.forEach(element => element.hidden = !filled)
+    // The field's empty or filled state, and its file count.
+    private renderField() {
+        const count = this.inputValues().length
+        this.emptyTargets.forEach(element => element.hidden = count > 0)
+        this.filledTargets.forEach(element => element.hidden = count === 0)
         if (this.hasCountTarget) {
-            const count = this.inputValues().length
             this.countTarget.textContent = LANG.fileCount(count)
         }
     }
@@ -877,6 +805,10 @@ export default class extends Controller {
     }
 
     // ---- Context menu ----------------------------------------------------
+
+    private get menu(): HTMLElement | null {
+        return this.contentTarget.querySelector<HTMLElement>('.ml-context-menu')
+    }
 
     // Right-click, or the ContextMenu key / Shift+F10 on a focused tile.
     private onContextMenu(event: MouseEvent) {
@@ -919,7 +851,7 @@ export default class extends Controller {
         } else {
             items = [{label: LANG.newFolder, action: () => this.addFolder()}]
         }
-        openContextMenu(this.find('.ml-context-menu'), items, x, y)
+        openContextMenu(this.menu, items, x, y)
     }
 
     // The "Actions" button (touch screens get no right-click on iOS) acts on the one selected
@@ -931,14 +863,7 @@ export default class extends Controller {
                 return file
             }
         }
-        if (this.highlightedFolderId !== null) {
-            return this.find(`.ml-content .ml-folder[data-folder-id="${this.highlightedFolderId}"]`)
-        }
-        return null
-    }
-
-    private closeContextMenu() {
-        closeContextMenu(this.contentTarget.querySelector<HTMLElement>('.ml-context-menu'))
+        return this.highlightedFolder()
     }
 
     // After the popup closes, the browser gives the focus back to the button that opened it,
@@ -958,188 +883,124 @@ export default class extends Controller {
     // A listener can persist the change by calling event.detail.respondWith(promise):
     // the dialog waits for it and keeps the change local only once it resolves.
 
-    private renameFile(file: MediaFile) {
-        this.dialog(LANG.titleRenameFile, labelForm(file.name), [
+    // A dialog with "Annuler" and the button `label` running `action` (see openDialog()).
+    private ask(title: string, body: string, label: string, action: (dialog: HTMLDialogElement) => Promise<void>, {danger = false, className = ''} = {}): HTMLDialogElement {
+        return openDialog(this.find<HTMLDialogElement>('.ml-dialog'), title, body, [
             {label: LANG.cancel},
-            {
-                label: LANG.rename, className: 'ml-btn-primary', action: async dialog => {
-                    const name = readTitle(dialog)
-                    await this.persist('rename-file', {file, name}, this.renameFileUrlValue, {file: file.id, name}, LANG.errorRenameFile)
-                    file.name = name
-                    this.renamePreview(file.id, name)
-                    // No toast: the new name is on screen.
-                    this.renderContent()
-                },
-            },
-        ])
-        this.selectName(file.name)
+            {label, className: danger ? 'ml-btn-danger' : 'ml-btn-primary', action},
+        ], className)
+    }
+
+    // A name field with the current name selected, saved by `save`.
+    private askName(title: string, current: string, save: (name: string) => Promise<void>) {
+        selectName(this.ask(title, nameField(current), LANG.rename, dialog => save(readName(dialog))))
+    }
+
+    private renameFile(file: MediaFile) {
+        this.askName(LANG.titleRenameFile, file.name, async name => {
+            await this.persist('rename-file', {file, name}, this.renameFileUrlValue, {file: file.id, name}, LANG.errorRenameFile)
+            file.name = name
+            this.renamePreview(file.id, name)
+            // No toast: the new name is on screen.
+            this.renderContent()
+        })
     }
 
     private renameFolder(folder: MediaFolder) {
-        this.dialog(LANG.titleRenameFolder, labelForm(folder.name), [
-            {label: LANG.cancel},
-            {
-                label: LANG.rename, className: 'ml-btn-primary', action: async dialog => {
-                    const name = readTitle(dialog)
-                    await this.persist('rename-folder', {folder, name}, this.renameFolderUrlValue, {folder: folder.id, name}, LANG.errorRenameFolder)
-                    folder.name = name
-                    this.render()
-                },
-            },
-        ])
-        this.selectName(folder.name)
-    }
-
-    // As in the Finder: the name is selected without its extension, ready to be typed over.
-    private selectName(name: string) {
-        const input = this.find<HTMLInputElement>('.ml-dialog [name="title"]')
-        const dot = name.lastIndexOf('.')
-        input.focus()
-        input.setSelectionRange(0, dot > 0 ? dot : name.length)
+        this.askName(LANG.titleRenameFolder, folder.name, async name => {
+            await this.persist('rename-folder', {folder, name}, this.renameFolderUrlValue, {folder: folder.id, name}, LANG.errorRenameFolder)
+            folder.name = name
+            this.render()
+        })
     }
 
     private addFolder() {
         const parent = this.activeFolderId
-        this.dialog(LANG.titleAddFolder, labelForm(), [
-            {label: LANG.cancel},
-            {
-                label: LANG.add, className: 'ml-btn-primary', action: async dialog => {
-                    const name = readTitle(dialog)
-                    let response: { id?: number } | undefined
-                    try {
-                        // A listener that answered replaces the endpoint, even if it resolves without an id.
-                        let answered = false
-                        response = await this.emit<{ id?: number }>('add-folder', {parent: this.getFolder(parent) ?? null, name}, () => answered = true)
-                        if (!answered) {
-                            response = await this.createFolder(name, parent)
-                        }
-                    } catch (error) {
-                        console.error(error)
-                        throw new Error(LANG.errorAddFolder)
-                    }
-                    // Without a backend id, use a temporary negative one.
-                    const id = response?.id ?? Math.min(0, ...this.folders.map(folder => folder.id)) - 1
-                    this.folders.push({id, name, type: 'folder', parent, active: false, open: false, files: []})
-                    this.render()
-                },
-            },
-        ])
+        this.ask(LANG.titleAddFolder, nameField(), LANG.add, async dialog => {
+            const name = readName(dialog)
+            // A listener that answered replaces the endpoint, even if it resolves without an id.
+            const response = await this.respond<{ id?: number } | undefined>('add-folder', {parent: this.getFolder(parent) ?? null, name}, () => this.createFolder(name, parent))
+            // Without a backend id, use a temporary negative one.
+            const id = response?.id ?? Math.min(0, ...this.folders.map(folder => folder.id)) - 1
+            this.folders.push({id, name, parent, files: []})
+            this.render()
+        })
     }
 
     // Persist a folder with the folder_url endpoint, when no add-folder listener answered.
-    private async createFolder(name: string, parent: number): Promise<{ id?: number } | undefined> {
+    private async createFolder(name: string, parent: number): Promise<{ id: number } | undefined> {
         if (this.folderUrlValue === '') {
             return undefined
         }
-        const json = await postJson(this.folderUrlValue, {name, parent}, this.csrfTokenValue)
-        if (typeof json.id !== 'number') {
-            throw new Error('The folder endpoint answered without an id')
+        try {
+            const json = await postJson(this.folderUrlValue, {name, parent}, this.csrfTokenValue)
+            if (typeof json.id !== 'number') {
+                throw new Error('The folder endpoint answered without an id')
+            }
+            return {id: json.id}
+        } catch (error) {
+            console.error(error)
+            throw new Error(LANG.errorAddFolder)
         }
-        return {id: json.id}
     }
 
     private moveFile(file: MediaFile) {
         const source = this.getFileFolder(file.id)
-        const branch = (parent: number): string => {
-            const children = this.getChildFolders(parent).sort(byName(true))
-            return children.length === 0 ? '' : `<ul>${children.map(folder => `<li>
-                <label class="ml-move-folder">
-                    <input type="radio" name="target" value="${folder.id}" ${folder.id === source?.id ? 'disabled' : ''}>
-                    <span class="icon-folder"></span> ${escapeHtml(folder.name)}
-                    ${folder.id === source?.id ? `<span class="ml-move-current">${LANG.currentFolder}</span>` : ''}
-                </label>
-                ${branch(folder.id)}
-            </li>`).join('')}</ul>`
-        }
-
-        this.dialog(LANG.titleMoveFile, `<div class="ml-move-list">${branch(ROOT)}</div>`, [
-            {label: LANG.cancel},
-            {
-                label: LANG.move, className: 'ml-btn-primary', action: async dialog => {
-                    const checked = dialog.querySelector<HTMLInputElement>('[name="target"]:checked')
-                    if (!checked) {
-                        throw new Error(LANG.emptyTarget)
-                    }
-                    const target = this.getFolder(Number(checked.value))
-                    await this.persist('move-file', {file, folder: target}, this.moveFileUrlValue, {file: file.id, folder: target.id}, LANG.errorMoveFile)
-                    if (source) {
-                        source.files = source.files.filter(other => other.id !== file.id)
-                    }
-                    // A folder not loaded yet gets the file from the server when it's opened.
-                    if (target.files) {
-                        target.files = [...target.files, file]
-                    }
-                    this.renderContent()
-                    // Unlike a rename, the result isn't on screen: the file left this folder.
-                    this.alert(LANG.successMoveFile(target.name))
-                },
-            },
-        ])
-    }
-
-    // Dispatch the event, then persist the change with the bundle endpoint `url` (POST JSON `body`)
-    // when no listener answered. An empty url means the change only lives in the popup.
-    // A listener's rejection is shown as is; an endpoint failure is logged and shown as `errorMessage`.
-    // `messages`: the error shown for an HTTP status (e.g. 409), instead of `errorMessage`.
-    private async persist(event: string, detail: object, url: string, body: object, errorMessage: string, messages: Record<number, string> = {}): Promise<void> {
-        let answered = false
-        await this.emit(event, detail, () => answered = true)
-        if (answered || url === '') {
-            return
-        }
-        try {
-            await postJson(url, body, this.csrfTokenValue)
-        } catch (error) {
-            console.error(error)
-            throw new Error((error instanceof HttpError && messages[error.status]) || errorMessage)
-        }
+        const list = this.folderList(ROOT, (folder, children) => moveRow(folder, folder.id === source?.id, children))
+        this.ask(LANG.titleMoveFile, `<div class="ml-move-list">${list}</div>`, LANG.move, async dialog => {
+            const checked = dialog.querySelector<HTMLInputElement>('[name="target"]:checked')
+            if (!checked) {
+                throw new Error(LANG.emptyTarget)
+            }
+            const target = this.getFolder(Number(checked.value))
+            await this.persist('move-file', {file, folder: target}, this.moveFileUrlValue, {file: file.id, folder: target.id}, LANG.errorMoveFile)
+            if (source) {
+                source.files = source.files.filter(other => other.id !== file.id)
+            }
+            // A folder not loaded yet gets the file from the server when it's opened.
+            if (target.files) {
+                target.files = [...target.files, file]
+            }
+            this.renderContent()
+            // Unlike a rename, the result isn't on screen: the file left this folder.
+            this.toast(LANG.successMoveFile(target.name))
+        })
     }
 
     private deleteFile(file: MediaFile) {
         // Warn before the problem: the field loses a file it shows.
         const inField = this.inputValues().includes(file.id)
-        this.dialog(LANG.titleDeleteFile(file.name), `<p>${LANG.confirmDeleteFile}</p>${inField ? `<p class="ml-dialog-note">${LANG.confirmDeleteSelected}</p>` : ''}`, [
-            {label: LANG.cancel},
-            {
-                label: LANG.delete, className: 'ml-btn-danger', action: async () => {
-                    // 409: a foreign key still references the File (see the controller).
-                    await this.persist('delete-file', {file}, this.deleteFileUrlValue, {file: file.id}, LANG.errorDeleteFile, {409: LANG.errorFileInUse})
-                    const folder = this.getFileFolder(file.id)
-                    if (folder) {
-                        folder.files = folder.files.filter(other => other.id !== file.id)
-                    }
-                    this.selectedFileIds.delete(file.id)
-                    // The field must not keep submitting a deleted file.
-                    this.unselect(file.id)
-                    this.renderContent()
-                    this.alert(LANG.successDeleteFile)
-                },
-            },
-        ])
+        const body = `<p>${LANG.confirmDeleteFile}</p>${inField ? `<p class="ml-dialog-note">${LANG.confirmDeleteSelected}</p>` : ''}`
+        this.ask(LANG.titleDeleteFile(file.name), body, LANG.delete, async () => {
+            // 409: a foreign key still references the File (see the controller).
+            await this.persist('delete-file', {file}, this.deleteFileUrlValue, {file: file.id}, LANG.errorDeleteFile, {409: LANG.errorFileInUse})
+            const folder = this.getFileFolder(file.id)
+            if (folder) {
+                folder.files = folder.files.filter(other => other.id !== file.id)
+            }
+            this.selectedFileIds.delete(file.id)
+            // The field must not keep submitting a deleted file.
+            this.unselect(file.id)
+            this.renderContent()
+            this.toast(LANG.successDeleteFile)
+        }, {danger: true})
     }
 
     // Show the file's details: what the popup knows right away, then what a file-info listener
     // (respondWith a promise of a partial MediaFileInfo) or the file_info endpoint answers.
     private async fileInfo(file: MediaFile) {
-        const path: string[] = []
-        for (let folder = this.getFileFolder(file.id); folder; folder = this.getFolder(folder.parent)) {
-            path.unshift(folder.name)
-        }
+        const path = this.path(this.getFileFolder(file.id)?.id ?? ROOT).map(folder => folder.name)
         const local: MediaFileInfo = {...file, path}
 
-        this.dialog(LANG.titleFileInfo, infoTemplate(local, true), [{label: LANG.close, className: 'ml-btn-primary'}], 'ml-dialog--info')
-        const dialog = this.find<HTMLDialogElement>('.ml-dialog')
+        const dialog = openDialog(this.find<HTMLDialogElement>('.ml-dialog'), LANG.titleFileInfo, infoTemplate(local, true), [{label: LANG.close, className: 'ml-btn-primary'}], 'ml-dialog--info')
         // Replaced when another dialog opens in the meantime: then the answer is dropped.
         const body = dialog.querySelector<HTMLElement>('.ml-dialog-body')
 
         let info: Partial<MediaFileInfo> | undefined
         let failed = false
         try {
-            let answered = false
-            info = await this.emit<Partial<MediaFileInfo>>('file-info', {file}, () => answered = true)
-            if (!answered && this.fileInfoUrlValue !== '') {
-                info = await fetchFileInfo(this.fileInfoUrlValue, file.id)
-            }
+            info = await this.respond<Partial<MediaFileInfo> | undefined>('file-info', {file}, async () =>
+                this.fileInfoUrlValue === '' ? undefined : fetchFileInfo(this.fileInfoUrlValue, file.id))
         } catch (error) {
             console.error(error)
             failed = true
@@ -1159,65 +1020,70 @@ export default class extends Controller {
     // Crop an image into a new file of the same folder: the original is kept. The canvas does
     // the cropping, then the result goes to the upload endpoint, unless a crop-file listener answers.
     private cropFile(file: MediaFile) {
-        let cropper: Cropper
-        this.dialog(LANG.titleCropFile, cropTemplate(file.url), [
-            {label: LANG.cancel},
-            {
-                label: LANG.cropSave, className: 'ml-btn-primary', action: async () => {
-                    const rect = cropper.crop()
-                    if (!rect) {
-                        throw new Error(LANG.errorCropLoad)
-                    }
-                    const folder = this.getFileFolder(file.id)
-                    const ext = extension(file.url)
-                    const name = LANG.croppedName(file.name.replace(/\.[^.]+$/, ''), ext)
-                    let blob: Blob
-                    try {
-                        blob = await cropToBlob(cropper.image, rect, CROP_TYPES[ext])
-                    } catch (error) {
-                        console.error(error)
-                        throw new Error(LANG.errorCropFile)
-                    }
-                    const cropped = await this.saveCrop({file, folder, crop: rect, blob, name})
-                    folder.files = [...(folder.files ?? []), cropped]
-                    if (!this.multipleValue) {
-                        this.selectedFileIds.clear()
-                    }
-                    this.selectedFileIds.add(cropped.id)
-                    this.renderContent()
-                    this.alert(LANG.successCropFile)
-                },
-            },
-        ], 'ml-dialog--crop')
-        cropper = mountCropper(this.find<HTMLDialogElement>('.ml-dialog'))
+        const dialog = this.ask(LANG.titleCropFile, cropTemplate(file.url), LANG.cropSave, async () => {
+            const rect = cropper.crop()
+            if (!rect) {
+                throw new Error(LANG.errorCropLoad)
+            }
+            const folder = this.getFileFolder(file.id)
+            const ext = extension(file.url)
+            const name = LANG.croppedName(file.name.replace(/\.[^.]+$/, ''), ext)
+            let blob: Blob
+            try {
+                blob = await cropToBlob(cropper.image, rect, CROP_TYPES[ext])
+            } catch (error) {
+                console.error(error)
+                throw new Error(LANG.errorCropFile)
+            }
+            const cropped = await this.saveCrop({file, folder, crop: rect, blob, name})
+            folder.files = [...(folder.files ?? []), cropped]
+            if (!this.multipleValue) {
+                this.selectedFileIds.clear()
+            }
+            this.selectedFileIds.add(cropped.id)
+            this.renderContent()
+            this.toast(LANG.successCropFile)
+        }, {className: 'ml-dialog--crop'})
+        const cropper = mountCropper(dialog)
     }
 
     // Store a cropped image as a new file of `detail.folder`: a crop-file listener can answer
     // with a promise of {id, name?, url}, otherwise it's POSTed to upload_url.
     private async saveCrop(detail: { file: MediaFile, folder: MediaFolder, crop: object, blob: Blob, name: string }): Promise<MediaFile> {
-        let answered = false
-        const response = await this.emit<Partial<MediaFile>>('crop-file', detail, () => answered = true)
-        if (answered) {
-            if (typeof response?.id !== 'number' || typeof response.url !== 'string') {
-                console.error('crop-file: respondWith() must resolve with {id, url}', response)
+        const response = await this.respond<Partial<MediaFile>>('crop-file', detail, async () => {
+            try {
+                if (this.uploadUrlValue === '') {
+                    throw new Error('No upload_url and no crop-file listener')
+                }
+                return await uploadFile(this.uploadUrlValue, detail.blob, detail.name, detail.folder.id, this.csrfTokenValue)
+            } catch (error) {
+                console.error(error)
                 throw new Error(LANG.errorCropFile)
             }
-            return {size: null, width: null, height: null, ...response, id: response.id, name: response.name ?? detail.name, url: response.url}
-        }
-
-        try {
-            if (this.uploadUrlValue === '') {
-                throw new Error('No upload_url and no crop-file listener')
-            }
-            return await uploadFile(this.uploadUrlValue, detail.blob, detail.name, detail.folder.id, this.csrfTokenValue)
-        } catch (error) {
-            console.error(error)
+        })
+        if (typeof response?.id !== 'number' || typeof response.url !== 'string') {
+            console.error('crop-file: respondWith() must resolve with {id, url}', response)
             throw new Error(LANG.errorCropFile)
         }
+        return {size: null, width: null, height: null, ...response, id: response.id, name: response.name ?? detail.name, url: response.url}
     }
 
-    private dialog(title: string, body: string, buttons: DialogButton[], className = '') {
-        openDialog(this.find<HTMLDialogElement>('.ml-dialog'), title, body, buttons, className)
+    // Persist a change with the bundle endpoint `url` (POST JSON `body`) unless a listener of
+    // `event` answers. An empty url means the change only lives in the popup. A listener's
+    // rejection is shown as is; an endpoint failure is logged and shown as `messages[status]`
+    // (e.g. 409), else `errorMessage`.
+    private persist(event: string, detail: object, url: string, body: object, errorMessage: string, messages: Record<number, string> = {}): Promise<unknown> {
+        return this.respond(event, detail, async () => {
+            if (url === '') {
+                return
+            }
+            try {
+                await postJson(url, body, this.csrfTokenValue)
+            } catch (error) {
+                console.error(error)
+                throw new Error((error instanceof HttpError && messages[error.status]) || errorMessage)
+            }
+        })
     }
 
     // ---- Upload (Dropzone) ----------------------------------------------
@@ -1244,21 +1110,21 @@ export default class extends Controller {
                 }
                 // Only when the new tile isn't on screen (dropped on a folder's tile).
                 if (parent !== this.activeFolderId) {
-                    this.alert(LANG.successUploadFile(folder?.name ?? ''))
+                    this.toast(LANG.successUploadFile(folder?.name ?? ''))
                 }
             },
-            onError: message => this.alert(message, 'danger'),
+            onError: message => this.toast(message, 'danger'),
         }) ?? this.dropzone
     }
 
-    // The "Importer" button: the file picker, for touch screens and the keyboard.
+    // The "Importer" buttons: the file picker, for touch screens and the keyboard.
     private pickFiles() {
         if (this.activeFolderId === ROOT) {
-            this.alert(LANG.errorUploadRoot, 'danger')
+            this.toast(LANG.uploadRoot, 'danger')
             return
         }
         if (!this.dropzone) {
-            this.alert(LANG.errorUpload, 'danger')
+            this.toast(LANG.errorUpload, 'danger')
             return
         }
         this.find<HTMLInputElement>('.ml-upload-input').click()
@@ -1271,48 +1137,40 @@ export default class extends Controller {
 
     // ---- Helpers ---------------------------------------------------------
 
-    // A toast. Success: announced politely by the .ml-alerts live region, gone after 5s.
+    // Success: announced politely by the .ml-alerts live region, gone after 5s.
     // Error: role="alert", and it stays until dismissed (×) or the popup closes, so there's
     // time to read it; the same error isn't stacked twice (e.g. several failed uploads).
-    private alert(message: string, type: 'success' | 'danger' = 'success') {
-        const alerts = this.find('.ml-alerts')
-        const alert = document.createElement('div')
-        alert.className = `ml-alert ml-alert--${type}`
+    private toast(message: string, type: 'success' | 'danger' = 'success') {
+        const toasts = this.find('.ml-alerts')
+        const toast = document.createElement('div')
+        toast.className = `ml-alert ml-alert--${type}`
+        // Matches the CSS exit transition of .ml-alert.out.
         const dismiss = () => {
-            alert.classList.add('out')
-            setTimeout(() => alert.remove(), 300)
+            toast.classList.add('out')
+            setTimeout(() => toast.remove(), 150)
         }
         if (type === 'success') {
-            alert.textContent = message
+            toast.textContent = message
             setTimeout(dismiss, 5000)
         } else {
-            [...alerts.querySelectorAll('.ml-alert--danger')].filter(other => other.firstElementChild?.textContent === message).forEach(other => other.remove())
-            alert.setAttribute('role', 'alert')
-            alert.innerHTML = `<span>${escapeHtml(message)}</span>
-                <button type="button" class="ml-alert-close" aria-label="${LANG.close}" title="${LANG.close}">
-                    <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>
-                </button>`
-            alert.querySelector('button').addEventListener('click', dismiss)
+            [...toasts.querySelectorAll('.ml-alert--danger')].filter(other => other.firstElementChild?.textContent === message).forEach(other => other.remove())
+            toast.setAttribute('role', 'alert')
+            toast.innerHTML = errorToast(message)
+            toast.querySelector('button').addEventListener('click', dismiss)
         }
-        alerts.append(alert)
+        toasts.append(toast)
     }
 
-    private clearAlerts() {
+    private clearToasts() {
         this.contentTarget.querySelector('.ml-alerts')?.replaceChildren()
     }
 
-    // Dispatch an event a listener can answer asynchronously with event.detail.respondWith(promise).
-    // onRespond is called when a listener answers, to tell it apart from a promise resolving to undefined.
-    private async emit<T = unknown>(name: string, detail: object, onRespond?: () => void): Promise<T | undefined> {
-        let pending: Promise<T> | undefined
-        this.dispatchEvent(name, {
-            ...detail,
-            respondWith: (promise: Promise<T>) => {
-                pending = promise
-                onRespond?.()
-            },
-        })
-        return pending
+    // Dispatch an event a listener can answer with event.detail.respondWith(promise): that
+    // promise, else `fallback()` (the bundle endpoint).
+    private respond<T>(name: string, detail: object, fallback: () => Promise<T>): Promise<T> {
+        let answer: Promise<T> | null = null
+        this.dispatchEvent(name, {...detail, respondWith: (promise: Promise<T>) => answer = promise})
+        return (answer as Promise<T> | null) ?? fallback()
     }
 
     private dispatchEvent(name: string, payload: object = {}) {

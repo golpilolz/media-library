@@ -13,7 +13,6 @@ export interface MediaFile {
 export interface MediaFolder {
     id: number
     name: string
-    type?: string
     parent: number | null
     active?: boolean
     open?: boolean
@@ -32,8 +31,8 @@ export interface MediaFileInfo extends MediaFile {
 export interface DialogButton {
     label: string
     className?: string
-    // Return false (or throw) to keep the dialog open.
-    action?: (dialog: HTMLDialogElement) => void | boolean | Promise<void | boolean>
+    // Throw to keep the dialog open (the message is shown).
+    action?: (dialog: HTMLDialogElement) => void | Promise<void>
 }
 
 export interface CropRect {

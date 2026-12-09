@@ -74,12 +74,11 @@ export const openContextMenu = (menu: HTMLElement, items: MenuItem[], x: number,
     buttons[0]?.focus()
 }
 
-export const isContextMenuOpen = (menu: HTMLElement | null): boolean => menu !== null && !menu.hidden
-
 // `restoreFocus`: give the focus back to the menu's opener (keyboard close, item chosen).
-export const closeContextMenu = (menu: HTMLElement | null, restoreFocus = false) => {
+// Returns false when the menu wasn't open.
+export const closeContextMenu = (menu: HTMLElement | null, restoreFocus = false): boolean => {
     if (!menu || menu.hidden) {
-        return
+        return false
     }
     if (POPOVER && menu.matches(':popover-open')) {
         (menu as Popover).hidePopover()
@@ -90,4 +89,5 @@ export const closeContextMenu = (menu: HTMLElement | null, restoreFocus = false)
     if (restoreFocus && opener?.isConnected) {
         opener.focus({preventScroll: true})
     }
+    return true
 }
