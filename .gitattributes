@@ -1,0 +1,10 @@
+# Left out of the dist archives Composer installs (git archive).
+# assets/package.json and assets/dist stay: StimulusBundle and AssetMapper read them.
+/.gitattributes            export-ignore
+/.github                   export-ignore
+/.gitignore                export-ignore
+/docs                      export-ignore
+/recipe                    export-ignore
+/tests                     export-ignore
+/assets/src                export-ignore
+/assets/package-lock.json  export-ignore
