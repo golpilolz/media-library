@@ -18,6 +18,7 @@
 .golpilolz-media-library .icon-sort-alpha-desc { --ml-icon: url('icons/sort-alpha-desc.svg'); }
 .golpilolz-media-library .icon-upload { --ml-icon: url('icons/upload.svg'); }
 .golpilolz-media-library .icon-more { --ml-icon: url('icons/more.svg'); }
+.golpilolz-media-library .icon-chevron { --ml-icon: url('icons/chevron.svg'); }
 
 /* The empty state's large icon follows its font-size. */
 .golpilolz-media-library .ml-empty-icon {

@@ -4,6 +4,8 @@
 
 .golpilolz-media-library-widget.ml-theme-easyadmin,
 .ml-theme-easyadmin .golpilolz-media-library {
+    --ml-surface-elevated: var(--ml-surface);
+    --ml-segment-active: var(--ml-surface);
     --ml-accent: var(--color-primary, #5468d4);
     --ml-accent-hover: color-mix(in srgb, var(--ml-accent) 88%, var(--ml-text));
     /* Light accent in the dark scheme: text in the content background color stays readable. */

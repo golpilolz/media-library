@@ -3,6 +3,8 @@
 
 .golpilolz-media-library-widget.ml-theme-sonata,
 .ml-theme-sonata .golpilolz-media-library {
+    --ml-surface-elevated: var(--ml-surface);
+    --ml-segment-active: var(--ml-surface);
     --ml-accent: #3c8dbc;
     --ml-accent-hover: #367fa9;
     --ml-on-accent: #fff;

@@ -5,6 +5,8 @@
 
 .golpilolz-media-library-widget.ml-theme-sylius,
 .ml-theme-sylius .golpilolz-media-library {
+    --ml-surface-elevated: var(--ml-surface);
+    --ml-segment-active: var(--ml-surface);
     --ml-accent: var(--tblr-primary, #22b99a);
     --ml-accent-hover: color-mix(in srgb, var(--ml-accent) 85%, #000);
     --ml-on-accent: #fff;
