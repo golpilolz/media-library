@@ -464,7 +464,7 @@ golpilolz_media_library:
 
 | Theme | For | Notes |
 |---|---|---|
-| `default` | any page | Neutral look, light and dark following the OS scheme |
+| `default` | any page | Neutral look, light or dark following the page's `color-scheme` |
 | `sonata` | Sonata Admin 4 (AdminLTE / Bootstrap 3) | AdminLTE colors, font and radii; always light, like AdminLTE |
 | `easyadmin` | EasyAdmin 4 | Reads EasyAdmin's CSS variables, so it follows its colors and its light/dark switch |
 | `sylius` | Sylius 2 admin (Tabler / Bootstrap 5) | Reads Tabler's CSS variables (Sylius green, Inter, radii), so it follows `data-bs-theme` light/dark |
@@ -563,18 +563,28 @@ root. Restyle it by overriding the `--ml-*` design tokens (see the top of
 }
 ```
 
-Set every color token if the theme must ignore the OS dark scheme.
+The default tokens are `light-dark()` pairs: the widget and the popup are light or dark as the
+host page's `color-scheme` says (inherited), not as the OS says. A page that should follow the
+OS declares it:
+
+```css
+:root { color-scheme: light dark; }
+```
+
+Without it the library stays light. To force one scheme on the library only, set `color-scheme`
+on `.golpilolz-media-library-widget` (the popup inherits it). A theme value set to a plain color
+applies to both schemes.
 
 `--ml-accent` and `--ml-danger` color text, borders and focus rings; `--ml-accent-fill`,
 `--ml-accent-hover` and `--ml-danger-fill` are backgrounds under white text (`--ml-on-accent`,
 `--ml-on-danger`: the primary and delete buttons, the menu highlight, error toasts). They're
 separate because in dark mode no single blue or red reaches the 4.5:1 text contrast both as
-text on the dark surface and as a background under white text, so the default dark scheme sets
+text on the dark surface and as a background under white text, so the default tokens set
 them apart. A theme that sets only the text colors should map the fills onto them
 (`--ml-accent-fill: var(--ml-accent)`, `--ml-danger-fill: var(--ml-danger)`), or it gets the
 default blue and red fills in dark mode; the built-in themes do. Likewise `--ml-surface-elevated`
 (dialogs, menus) and `--ml-segment-active` (the selected segment) are lighter than `--ml-surface`
-in the default dark scheme: a theme that sets `--ml-surface` should map them onto it. Focus
+in the default dark tokens: a theme that sets `--ml-surface` should map them onto it. Focus
 rings use `--ml-focus-ring`, radii `--ml-radius`, `--ml-radius-field`, `--ml-radius-md`,
 `--ml-radius-control` and `--ml-radius-sm`.
 

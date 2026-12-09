@@ -1,36 +1,41 @@
 /* ---- Design tokens ---- */
 
+/* Light or dark follows the host page's color-scheme (inherited; light-dark() reads it), not the
+   OS: a page declares `color-scheme: light dark` on :root to follow the OS. */
 .golpilolz-media-library,
 .golpilolz-media-library-widget {
     /* Text, borders and focus rings (4.5:1 on the surfaces), vs. the *-fill tokens: backgrounds
        under --ml-on-accent / white text (4.5:1 too). One color can't do both in dark mode. */
-    --ml-accent: #0066cc;
-    --ml-accent-fill: var(--ml-accent);
-    --ml-accent-hover: #0058b0;
+    --ml-accent: light-dark(#0066cc, #409cff);
+    --ml-accent-fill: light-dark(var(--ml-accent), #0064d2);
+    --ml-accent-hover: light-dark(#0058b0, #0071e3);
     --ml-on-accent: #fff;
-    --ml-danger: #d70015;
-    --ml-danger-fill: var(--ml-danger);
-    --ml-text: #1d1d1f;
-    --ml-text-secondary: #6e6e73;
-    --ml-surface: #fff;
+    --ml-danger: light-dark(#d70015, #ff6961);
+    --ml-danger-fill: light-dark(var(--ml-danger), #d70015);
+    --ml-text: light-dark(#1d1d1f, #f5f5f7);
+    --ml-text-secondary: light-dark(#6e6e73, #98989d);
+    --ml-surface: light-dark(#fff, #1c1c1e);
     /* Dialogs and menus over the panel, and the active segment over its track: lighter than the
        surface in dark mode, where a shadow alone doesn't lift anything. */
-    --ml-surface-elevated: var(--ml-surface);
-    --ml-segment-active: var(--ml-surface);
+    --ml-surface-elevated: light-dark(var(--ml-surface), #2c2c2e);
+    --ml-segment-active: light-dark(var(--ml-surface), #636366);
     --ml-on-danger: #fff;
-    --ml-sidebar: #f5f5f7;
-    --ml-fill: rgba(118, 118, 128, .12);
-    --ml-fill-strong: rgba(118, 118, 128, .2);
-    --ml-hover: rgba(0, 0, 0, .04);
-    --ml-selected: rgba(0, 113, 227, .1);
-    --ml-separator: rgba(60, 60, 67, .14);
+    --ml-sidebar: light-dark(#f5f5f7, #232325);
+    --ml-fill: light-dark(rgba(118, 118, 128, .12), rgba(118, 118, 128, .24));
+    --ml-fill-strong: light-dark(rgba(118, 118, 128, .2), rgba(118, 118, 128, .36));
+    --ml-hover: light-dark(rgba(0, 0, 0, .04), rgba(255, 255, 255, .06));
+    --ml-selected: light-dark(rgba(0, 113, 227, .1), rgba(64, 156, 255, .2));
+    --ml-separator: light-dark(rgba(60, 60, 67, .14), rgba(84, 84, 88, .6));
     --ml-folder: #5ab0f5;
-    --ml-backdrop: rgba(0, 0, 0, .32);
+    --ml-backdrop: light-dark(rgba(0, 0, 0, .32), rgba(0, 0, 0, .55));
     --ml-backdrop-dialog: rgba(0, 0, 0, .3);
     --ml-backdrop-zoom: rgba(0, 0, 0, .8);
-    --ml-menu: rgba(255, 255, 255, .82);
-    --ml-toast: rgba(29, 29, 31, .92);
-    --ml-shadow: 0 24px 64px rgba(0, 0, 0, .18), 0 2px 8px rgba(0, 0, 0, .08);
+    --ml-menu: light-dark(rgba(255, 255, 255, .82), rgba(44, 44, 46, .82));
+    --ml-toast: light-dark(rgba(29, 29, 31, .92), rgba(58, 58, 60, .95));
+    /* light-dark() takes colors only: each layer picks its color, transparent where unused. */
+    --ml-shadow: 0 24px 64px light-dark(rgba(0, 0, 0, .18), rgba(0, 0, 0, .5)),
+        0 2px 8px light-dark(rgba(0, 0, 0, .08), transparent),
+        0 0 0 1px light-dark(transparent, rgba(255, 255, 255, .06));
     --ml-shadow-small: 0 1px 3px rgba(0, 0, 0, .12);
     --ml-shadow-menu: 0 10px 30px rgba(0, 0, 0, .2);
     --ml-shadow-lift: 0 8px 24px rgba(0, 0, 0, .22);
@@ -50,32 +55,9 @@
     --ml-ease: cubic-bezier(.25, .1, .25, 1);
     --ml-ease-out: cubic-bezier(.23, 1, .32, 1);
     --ml-ease-drawer: cubic-bezier(.32, .72, 0, 1);
-}
-
-@media (prefers-color-scheme: dark) {
-    .golpilolz-media-library,
-    .golpilolz-media-library-widget {
-        --ml-accent: #409cff;
-        --ml-accent-fill: #0064d2;
-        --ml-accent-hover: #0071e3;
-        --ml-danger: #ff6961;
-        --ml-danger-fill: #d70015;
-        --ml-text: #f5f5f7;
-        --ml-text-secondary: #98989d;
-        --ml-surface: #1c1c1e;
-        --ml-surface-elevated: #2c2c2e;
-        --ml-segment-active: #636366;
-        --ml-sidebar: #232325;
-        --ml-fill: rgba(118, 118, 128, .24);
-        --ml-fill-strong: rgba(118, 118, 128, .36);
-        --ml-hover: rgba(255, 255, 255, .06);
-        --ml-selected: rgba(64, 156, 255, .2);
-        --ml-separator: rgba(84, 84, 88, .6);
-        --ml-backdrop: rgba(0, 0, 0, .55);
-        --ml-menu: rgba(44, 44, 46, .82);
-        --ml-toast: rgba(58, 58, 60, .95);
-        --ml-shadow: 0 24px 64px rgba(0, 0, 0, .5), 0 0 0 1px rgba(255, 255, 255, .06);
-    }
+    /* Durations: color and hover changes, and the press scale (quick in, so it's felt). */
+    --ml-transition: .15s var(--ml-ease);
+    --ml-transition-press: .1s ease-out;
 }
 
 [data-controller~="golpilolz--media-library--media-library"] [hidden] {
@@ -112,7 +94,7 @@
     font: inherit;
     text-align: left;
     cursor: pointer;
-    transition: border-color .15s var(--ml-ease), background-color .15s var(--ml-ease), transform .1s ease-out;
+    transition: border-color var(--ml-transition), background-color var(--ml-transition), transform var(--ml-transition-press);
 }
 
 @media (hover: hover) {
@@ -191,7 +173,8 @@
     width: 3.5rem;
     height: 3.5rem;
     overflow: hidden;
-    border-radius: .5rem;
+    /* Concentric with the card: its radius minus its padding, but never sharper than --ml-radius-sm. */
+    border-radius: max(var(--ml-radius-sm), calc(var(--ml-radius-field) - .625rem));
     background: center / 1.75rem no-repeat;
 }
 
@@ -228,7 +211,7 @@
     font-size: .8125rem;
     font-weight: 500;
     cursor: pointer;
-    transition: background-color .15s var(--ml-ease), transform .1s ease-out;
+    transition: background-color var(--ml-transition), transform var(--ml-transition-press);
 }
 
 @media (hover: hover) {
@@ -276,7 +259,7 @@
     width: 100%;
     height: auto;
     aspect-ratio: 1;
-    border-radius: .625rem;
+    border-radius: max(var(--ml-radius-sm), calc(var(--ml-radius-field) - .75rem));
     background-size: 2.25rem;
 }
 
@@ -301,7 +284,7 @@
     color: #fff;
     cursor: pointer;
     opacity: 0;
-    transition: opacity .15s var(--ml-ease), background-color .15s var(--ml-ease), transform .1s ease-out;
+    transition: opacity var(--ml-transition), background-color var(--ml-transition), transform var(--ml-transition-press);
 }
 
 .golpilolz-media-library-widget .ml-preview-remove:focus-visible {
@@ -334,14 +317,14 @@
     gap: .25rem;
     aspect-ratio: 1;
     border: 1.5px dashed var(--ml-fill-strong);
-    border-radius: .625rem;
+    border-radius: max(var(--ml-radius-sm), calc(var(--ml-radius-field) - .75rem));
     background: none;
     color: var(--ml-accent);
     font: inherit;
     font-size: .8125rem;
     font-weight: 500;
     cursor: pointer;
-    transition: border-color .15s var(--ml-ease), background-color .15s var(--ml-ease), transform .1s ease-out;
+    transition: border-color var(--ml-transition), background-color var(--ml-transition), transform var(--ml-transition-press);
 }
 
 @media (hover: hover) {
@@ -393,13 +376,13 @@
     margin-left: auto;
     padding: 0 .75rem;
     border: none;
-    border-radius: var(--ml-radius-control);
+    border-radius: max(var(--ml-radius-sm), calc(var(--ml-radius-field) - .375rem));
     background: none;
     color: var(--ml-accent);
     font: inherit;
     font-weight: 600;
     cursor: pointer;
-    transition: background-color .15s var(--ml-ease), transform .1s ease-out;
+    transition: background-color var(--ml-transition), transform var(--ml-transition-press);
 }
 
 @media (hover: hover) {
@@ -506,7 +489,7 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
     color: var(--ml-text-secondary);
     font-size: .75rem;
     cursor: pointer;
-    transition: background-color .15s var(--ml-ease), transform .1s ease-out;
+    transition: background-color var(--ml-transition), transform var(--ml-transition-press);
 }
 
 @media (hover: hover) {
@@ -611,7 +594,7 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
     color: var(--ml-text-secondary);
     font-size: .875rem;
     cursor: pointer;
-    transition: background-color .15s var(--ml-ease), color .15s var(--ml-ease), transform .1s ease-out;
+    transition: background-color var(--ml-transition), color var(--ml-transition), transform var(--ml-transition-press);
 }
 
 .golpilolz-media-library .ml-icon-btn {
@@ -659,7 +642,7 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
     background: var(--ml-fill);
     font-size: .8125rem;
     outline: none;
-    transition: box-shadow .15s var(--ml-ease), background-color .15s var(--ml-ease);
+    transition: box-shadow var(--ml-transition), background-color var(--ml-transition);
 }
 
 .golpilolz-media-library .ml-search::placeholder {
@@ -751,7 +734,7 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
     text-overflow: ellipsis;
     border-radius: var(--ml-radius-sm);
     cursor: pointer;
-    transition: background-color .15s var(--ml-ease);
+    transition: background-color var(--ml-transition);
 }
 
 .golpilolz-media-library .ml-tree-label [class^="icon-"] {
@@ -808,7 +791,7 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
     background: none;
     cursor: pointer;
     user-select: none;
-    transition: background-color .15s var(--ml-ease), transform .1s ease-out;
+    transition: background-color var(--ml-transition), transform var(--ml-transition-press);
 }
 
 @media (hover: hover) {
@@ -914,7 +897,7 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
     overflow: hidden;
     border-radius: var(--ml-radius-md);
     background: center / 6.25rem no-repeat;
-    transition: box-shadow .15s var(--ml-ease);
+    transition: box-shadow var(--ml-transition);
 }
 
 .golpilolz-media-library .ml-thumb img {
@@ -1151,7 +1134,7 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
     font-size: .875rem;
     font-weight: 500;
     cursor: pointer;
-    transition: background-color .15s var(--ml-ease), opacity .15s var(--ml-ease), transform .1s ease-out;
+    transition: background-color var(--ml-transition), opacity var(--ml-transition), transform var(--ml-transition-press);
 }
 
 @media (hover: hover) {
@@ -1215,7 +1198,7 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
     box-shadow: var(--ml-shadow-lift);
     animation: ml-toast-in .25s var(--ml-ease-out);
     /* The exit is faster than the entrance and goes back the way it came (toast() waits 150ms). */
-    transition: opacity .15s var(--ml-ease), transform .15s var(--ml-ease-out);
+    transition: opacity var(--ml-transition), transform .15s var(--ml-ease-out);
 }
 
 .golpilolz-media-library .ml-alert--danger {
@@ -1242,7 +1225,7 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
     background: rgba(255, 255, 255, .2);
     color: #fff;
     cursor: pointer;
-    transition: background-color .15s var(--ml-ease), transform .1s ease-out;
+    transition: background-color var(--ml-transition), transform var(--ml-transition-press);
 }
 
 @media (hover: hover) {
@@ -1264,7 +1247,7 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
     display: flex;
     flex-direction: column;
     min-width: 11.25rem;
-    /* A popover where supported (top layer): undo its UA styles (centered, bordered, Canvas colors). */
+    /* A popover (top layer): undo its UA styles (centered, bordered, Canvas colors). */
     inset: auto;
     margin: 0;
     overflow: visible;
@@ -1431,7 +1414,7 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
     color: var(--ml-text);
     font-size: .875rem;
     outline: none;
-    transition: box-shadow .15s var(--ml-ease), border-color .15s var(--ml-ease);
+    transition: box-shadow var(--ml-transition), border-color var(--ml-transition);
 }
 
 .golpilolz-media-library .ml-input:focus {
@@ -1699,6 +1682,8 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
     padding: 0;
     border: none;
     background: transparent;
+    /* The image flies in from its tile, outside the dialog's box: no clipping, no scrollbar. */
+    overflow: visible;
     cursor: zoom-out;
 }
 
@@ -1708,7 +1693,7 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
     max-height: 85vh;
     border-radius: var(--ml-radius-field);
     box-shadow: var(--ml-shadow);
-    animation: ml-zoom .22s var(--ml-ease-out);
+    /* Grows from the tile's thumbnail and shrinks back into it: WAAPI in zoom()/closeZoom(). */
 }
 
 /* ---- Small screens: bottom sheet, no sidebar (use the breadcrumb) ---- */
@@ -1811,10 +1796,20 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
     }
 }
 
-/* Only the phone sheet has a grabber. */
+/* Desktop: no header row (it's the phone sheet's drag handle). The current folder is the title,
+   in the toolbar row beside the close button (the dialog's aria-label names the library). */
 @media (min-width: 641px) {
-    .golpilolz-media-library .ml-grabber {
+    .golpilolz-media-library .ml-header {
         display: none;
+    }
+
+    .golpilolz-media-library .ml-toolbar {
+        padding: .625rem 3.5rem .625rem 1.25rem;
+    }
+
+    .golpilolz-media-library .ml-crumb--current {
+        font-size: 1.0625rem;
+        letter-spacing: -.02em;
     }
 }
 
@@ -1899,21 +1894,7 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
 
 /* ---- Motion ---- */
 
-/* Fallback without popovers: the panel animates "top"/"bottom", not "transform": a transformed
-   ancestor would become the containing block of the position: fixed context menu and offset it. */
-/* Where popovers exist, the context menu sits in the top layer, so a transform on the panel no
-   longer offsets it: the panel then rises with transform (composited) instead of top/bottom. */
-@supports selector(:popover-open) {
-    .golpilolz-media-library.ml-panel {
-        animation-name: ml-panel-rise;
-    }
-
-    @media (max-width: 640px) {
-        .golpilolz-media-library.ml-panel {
-            animation-name: ml-sheet-rise;
-        }
-    }
-}
+/* The context menu is a popover (top layer), so a transform on the panel doesn't offset it. */
 
 /* ---- Exit: the "ml-closing" class (closeDialog()) plays these before the dialog closes. Shorter
    than the entrances, along the same path. ---- */
@@ -1933,7 +1914,8 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
 }
 
 .golpilolz-media-library .ml-zoom.ml-closing {
-    animation: ml-dialog-out .15s var(--ml-ease-out) forwards;
+    /* The image flies back to its tile meanwhile (closeZoom()), fading as it lands. */
+    animation: ml-fade-out .22s var(--ml-ease) forwards;
     pointer-events: none;
 }
 
@@ -1948,36 +1930,14 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
     }
 }
 
-@supports selector(:popover-open) {
-    .golpilolz-media-library.ml-panel.ml-closing {
-        animation-name: ml-panel-fall;
-    }
-
-    @media (max-width: 640px) {
-        .golpilolz-media-library.ml-panel.ml-closing {
-            animation-name: ml-sheet-fall;
-        }
-    }
-}
-
-@keyframes ml-panel-fall {
+@keyframes ml-panel-out {
     from { opacity: 1; transform: none; }
     to { opacity: 0; transform: translateY(.75rem) scale(.98); }
 }
 
-@keyframes ml-sheet-fall {
+@keyframes ml-sheet-out {
     from { transform: none; }
     to { transform: translateY(100%); }
-}
-
-@keyframes ml-panel-out {
-    from { opacity: 1; top: 0; bottom: 0; }
-    to { opacity: 0; top: .75rem; bottom: -.75rem; }
-}
-
-@keyframes ml-sheet-out {
-    from { bottom: 0; }
-    to { bottom: -92dvh; }
 }
 
 @keyframes ml-fade-out {
@@ -1990,24 +1950,14 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
     to { opacity: 0; transform: scale(.96); }
 }
 
-@keyframes ml-panel-rise {
+@keyframes ml-panel-in {
     from { opacity: 0; transform: translateY(1.5rem) scale(.98); }
     to { opacity: 1; transform: none; }
 }
 
-@keyframes ml-sheet-rise {
+@keyframes ml-sheet-in {
     from { transform: translateY(100%); }
     to { transform: none; }
-}
-
-@keyframes ml-panel-in {
-    from { opacity: 0; top: 1.5rem; bottom: -1.5rem; }
-    to { opacity: 1; top: 0; bottom: 0; }
-}
-
-@keyframes ml-sheet-in {
-    from { bottom: -92dvh; }
-    to { bottom: 0; }
 }
 
 @keyframes ml-fade-in {
@@ -2028,11 +1978,6 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
 @keyframes ml-toast-in {
     from { opacity: 0; transform: translateY(.5rem); }
     to { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes ml-zoom {
-    from { opacity: 0; transform: scale(.92); }
-    to { opacity: 1; transform: scale(1); }
 }
 
 @keyframes ml-pulse {
@@ -2084,7 +2029,7 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
     .golpilolz-media-library,
     .golpilolz-media-library-widget {
         --ml-menu: var(--ml-surface-elevated);
-        --ml-toast: #1d1d1f;
+        --ml-toast: light-dark(#1d1d1f, #3a3a3c);
     }
 
     .golpilolz-media-library.ml-panel::backdrop {
@@ -2102,23 +2047,16 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
     }
 }
 
-@media (prefers-reduced-transparency: reduce) and (prefers-color-scheme: dark) {
-    .golpilolz-media-library,
-    .golpilolz-media-library-widget {
-        --ml-toast: #3a3a3c;
-    }
-}
-
 /* ---- Increased contrast: darker secondary text and separators, outlined controls ---- */
 
 @media (prefers-contrast: more) {
     .golpilolz-media-library,
     .golpilolz-media-library-widget {
-        --ml-text-secondary: #3a3a3c;
-        --ml-fill: rgba(118, 118, 128, .2);
-        --ml-fill-strong: rgba(118, 118, 128, .32);
-        --ml-hover: rgba(0, 0, 0, .08);
-        --ml-separator: rgba(60, 60, 67, .55);
+        --ml-text-secondary: light-dark(#3a3a3c, #c7c7cc);
+        --ml-fill: light-dark(rgba(118, 118, 128, .2), rgba(118, 118, 128, .36));
+        --ml-fill-strong: light-dark(rgba(118, 118, 128, .32), rgba(118, 118, 128, .5));
+        --ml-hover: light-dark(rgba(0, 0, 0, .08), rgba(255, 255, 255, .12));
+        --ml-separator: light-dark(rgba(60, 60, 67, .55), rgba(235, 235, 245, .45));
         --ml-menu: var(--ml-surface-elevated);
     }
 
@@ -2145,16 +2083,5 @@ html:has(.golpilolz-media-library.ml-panel[open]) {
     .golpilolz-media-library-widget .ml-field-empty,
     .golpilolz-media-library-widget .ml-field-add {
         border-color: var(--ml-text-secondary);
-    }
-}
-
-@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
-    .golpilolz-media-library,
-    .golpilolz-media-library-widget {
-        --ml-text-secondary: #c7c7cc;
-        --ml-fill: rgba(118, 118, 128, .36);
-        --ml-fill-strong: rgba(118, 118, 128, .5);
-        --ml-hover: rgba(255, 255, 255, .12);
-        --ml-separator: rgba(235, 235, 245, .45);
     }
 }

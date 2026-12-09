@@ -1,5 +1,5 @@
 // The hand-made context menu (right-click, the ContextMenu key or the "Actions" button).
-// It's position: fixed, see CLAUDE.md about transforms on ancestors.
+// It's a position: fixed popover (top layer), placed at the pointer.
 
 import type {MenuItem} from './types.js'
 import {escapeHtml} from './utils.js'
@@ -7,10 +7,8 @@ import {escapeHtml} from './utils.js'
 // Element that had the focus when each menu opened: it gets it back when the menu closes.
 const openers = new WeakMap<HTMLElement, HTMLElement>()
 
-// Where supported, the menu is a manual popover: it's shown in the top layer, above the modal
-// panel and outside its containing block, so a transform on the panel doesn't offset it.
-// `hidden` stays in sync either way (it's what hides the menu without popover support).
-const POPOVER = typeof HTMLElement !== 'undefined' && 'showPopover' in HTMLElement.prototype
+// The menu is a manual popover: it's shown in the top layer, above the modal panel and outside
+// its containing block, so a transform on the panel doesn't offset it. `hidden` tells whether it's open.
 // The Popover API, missing from the DOM typings of the TypeScript this package uses.
 type Popover = HTMLElement & { showPopover(): void, hidePopover(): void }
 
@@ -54,11 +52,9 @@ export const openContextMenu = (menu: HTMLElement, items: MenuItem[], x: number,
         }
     }
     menu.hidden = false
-    if (POPOVER) {
-        menu.setAttribute('popover', 'manual')
-        if (!menu.matches(':popover-open')) {
-            (menu as Popover).showPopover()
-        }
+    menu.setAttribute('popover', 'manual')
+    if (!menu.matches(':popover-open')) {
+        (menu as Popover).showPopover()
     }
 
     // Keep the menu inside the viewport.
@@ -80,7 +76,7 @@ export const closeContextMenu = (menu: HTMLElement | null, restoreFocus = false)
     if (!menu || menu.hidden) {
         return false
     }
-    if (POPOVER && menu.matches(':popover-open')) {
+    if (menu.matches(':popover-open')) {
         (menu as Popover).hidePopover()
     }
     menu.hidden = true

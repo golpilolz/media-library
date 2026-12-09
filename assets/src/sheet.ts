@@ -94,11 +94,11 @@ export const mountSheet = (panel: HTMLElement, handle: HTMLElement, {signal, onS
         onStart()
 
         // Start from what's on screen (presentation value): a running spring or the entrance
-        // animation (transform, or "bottom" without popover support) is caught where it is.
+        // animation is caught where it is.
         const style = getComputedStyle(panel)
         cancelAnimationFrame(frame)
         frame = 0
-        y = new DOMMatrix(style.transform === 'none' ? '' : style.transform).m42 - (parseFloat(style.bottom) || 0)
+        y = new DOMMatrix(style.transform === 'none' ? '' : style.transform).m42
         panel.getAnimations().forEach(animation => animation.cancel())
         apply()
 

@@ -1,7 +1,7 @@
 import {Controller} from '@hotwired/stimulus';
 import type {MediaFile, MediaFileInfo, MediaFolder, MenuItem} from './types.js'
 import {LANG} from './lang.js'
-import {byName, escapeHtml, EVENT_PREFIX, extension, isImage, ROOT} from './utils.js'
+import {byName, escapeHtml, EVENT_PREFIX, extension, isImage, reducedMotion, ROOT} from './utils.js'
 import {fetchFileInfo, fetchFolderFiles, fetchJson, HttpError, postJson, uploadFile, withQuery} from './api.js'
 import {closeDialog, closeOnCancel, nameField, openDialog, readName, selectName, showDialog} from './dialog.js'
 import {closeContextMenu, openContextMenu} from './context-menu.js'
@@ -61,6 +61,8 @@ export default class extends Controller {
     private openFolderIds = new Set<number>()
     private selectedFileIds = new Set<number>()
     private sortAsc = true
+    // The image in the zoom dialog: its tile is where the zoom grows from and shrinks back to.
+    private zoomedFileId: number | null = null
     // Set once the popup's layout is rendered and its listeners bound.
     private abort: AbortController | null = null
     private dropzone: UploadZone | null = null
@@ -445,8 +447,12 @@ export default class extends Controller {
             }
         }, {signal})
         this.find('.ml-content').addEventListener('scroll', () => closeContextMenu(this.menu), {signal})
-        this.find('.ml-zoom').addEventListener('click', event => closeDialog(event.currentTarget as HTMLDialogElement), {signal})
-        closeOnCancel(this.find<HTMLDialogElement>('.ml-zoom'), signal)
+        const zoom = this.find<HTMLDialogElement>('.ml-zoom')
+        zoom.addEventListener('click', () => this.closeZoom(), {signal})
+        zoom.addEventListener('cancel', event => {
+            event.preventDefault()
+            this.closeZoom()
+        }, {signal})
         closeOnCancel(this.find<HTMLDialogElement>('.ml-dialog'), signal)
         this.sheet = mountSheet(this.popupTarget, this.find('.ml-header'), {
             signal,
@@ -488,7 +494,7 @@ export default class extends Controller {
                 return
             }
             case 'zoom':
-                this.zoom()
+                void this.zoom()
                 return
             case 'actions': {
                 const {left, bottom} = button.getBoundingClientRect()
@@ -678,14 +684,51 @@ export default class extends Controller {
         }
     }
 
-    // The given file (its Actions menu), else the first selected one (toolbar button).
-    private zoom(file: MediaFile | undefined = this.getFile([...this.selectedFileIds][0])) {
+    // The given file (its Actions menu), else the first selected one (toolbar button). The image
+    // grows from its tile's thumbnail and shrinks back into it (FLIP), from the center without one.
+    private async zoom(file: MediaFile | undefined = this.getFile([...this.selectedFileIds][0])) {
         if (!file || !isImage(file)) {
             return
         }
         const dialog = this.find<HTMLDialogElement>('.ml-zoom')
-        dialog.querySelector('img').src = file.url
+        const img = dialog.querySelector('img')
+        img.getAnimations().forEach(animation => animation.cancel())
+        img.src = file.url
+        this.zoomedFileId = file.id
+        // Measurable before it's shown (the thumbnail already loaded it: cached).
+        await img.decode().catch(() => undefined)
         showDialog(dialog)
+        if (!reducedMotion()) {
+            img.animate([
+                {transform: this.zoomOrigin(img), opacity: 0},
+                {opacity: 1, offset: .25},
+                {transform: 'none', opacity: 1},
+            ], {duration: 300, easing: 'cubic-bezier(.23, 1, .32, 1)'})
+        }
+    }
+
+    private closeZoom() {
+        const dialog = this.find<HTMLDialogElement>('.ml-zoom')
+        const img = dialog.querySelector('img')
+        if (dialog.open && !reducedMotion()) {
+            img.animate([{transform: 'none'}, {transform: this.zoomOrigin(img)}],
+                {duration: 220, easing: 'cubic-bezier(.4, 0, .2, 1)', fill: 'forwards'})
+        }
+        closeDialog(dialog, () => img.getAnimations().forEach(animation => animation.cancel()))
+    }
+
+    // Transform that puts the zoomed image over the file's thumbnail (covering it, as the
+    // thumbnail crops), or a slight shrink when the tile isn't on screen.
+    private zoomOrigin(img: HTMLImageElement): string {
+        const thumb = this.find(`.ml-file[data-file-id="${this.zoomedFileId}"] .ml-thumb`)?.getBoundingClientRect()
+        const to = img.getBoundingClientRect()
+        if (!thumb || thumb.width === 0 || to.width === 0) {
+            return 'scale(.92)'
+        }
+        const dx = thumb.left + thumb.width / 2 - (to.left + to.width / 2)
+        const dy = thumb.top + thumb.height / 2 - (to.top + to.height / 2)
+        const scale = Math.max(thumb.width / to.width, thumb.height / to.height)
+        return `translate(${dx}px, ${dy}px) scale(${scale})`
     }
 
     // ---- Selection / form value -----------------------------------------
