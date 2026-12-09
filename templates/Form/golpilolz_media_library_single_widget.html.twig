@@ -21,18 +21,18 @@
     {%- set dataController = (attr['data-controller']|default('') ~ ' ' ~ controller)|trim -%}
     {%- set ids = value is iterable ? value : (value is empty ? [] : [value]) -%}
     {%- set selected = form.vars.data is iterable ? form.vars.data : (form.vars.data is empty ? [] : [form.vars.data]) -%}
-    <div class="golpilolz-media-library-widget ml-theme-{{ theme|default('default') }}"
+    <div class="golpilolz-media-library-widget ml-theme-{{ theme }}"
          data-controller="{{ dataController }}"
          data-{{ controller }}-folders-url-value="{{ path('golpilolz_media-library_folders') }}"
          data-{{ controller }}-folder-files-url-value="{{ path('golpilolz_media-library_folder_files') }}"
          data-{{ controller }}-upload-url-value="{{ upload_url }}"
-         data-{{ controller }}-folder-url-value="{{ folder_url|default('') }}"
-         data-{{ controller }}-rename-file-url-value="{{ rename_file_url|default('') }}"
-         data-{{ controller }}-rename-folder-url-value="{{ rename_folder_url|default('') }}"
-         data-{{ controller }}-move-file-url-value="{{ move_file_url|default('') }}"
-         data-{{ controller }}-delete-file-url-value="{{ delete_file_url|default('') }}"
-         data-{{ controller }}-file-info-url-value="{{ file_info_url|default('') }}"
-         data-{{ controller }}-csrf-token-value="{{ media_csrf_token|default('') }}"
+         data-{{ controller }}-folder-url-value="{{ folder_url }}"
+         data-{{ controller }}-rename-file-url-value="{{ rename_file_url }}"
+         data-{{ controller }}-rename-folder-url-value="{{ rename_folder_url }}"
+         data-{{ controller }}-move-file-url-value="{{ move_file_url }}"
+         data-{{ controller }}-delete-file-url-value="{{ delete_file_url }}"
+         data-{{ controller }}-file-info-url-value="{{ file_info_url }}"
+         data-{{ controller }}-csrf-token-value="{{ media_csrf_token }}"
          data-{{ controller }}-multiple-value="{{ multiple ? 'true' : 'false' }}">
         {%- set filled = ids|filter(id => id is not empty)|length > 0 -%}
         <button type="button" class="ml-field-empty"{{ filled ? ' hidden' }}

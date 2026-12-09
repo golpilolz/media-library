@@ -8,15 +8,13 @@ use Golpilolz\MediaLibrary\Repository\FileRepository;
 #[ORM\Entity(repositoryClass: FileRepository::class)]
 class File
 {
-    const string TYPE = 'file';
-
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
     protected int $id;
 
     #[ORM\ManyToOne(targetEntity: Folder::class, inversedBy: "files")]
-    #[ORM\JoinColumn(name: "folder_id", referencedColumnName: "id", nullable: true)]
+    #[ORM\JoinColumn(name: "folder_id", referencedColumnName: "id", nullable: false)]
     protected Folder $folder;
 
     #[ORM\Column(name: "name", type: "string", length: 255)]
@@ -35,7 +33,7 @@ class File
         return $this->name;
     }
 
-    public function setName($name): static
+    public function setName(string $name): static
     {
         $this->name = $name;
         return $this;
@@ -46,7 +44,7 @@ class File
         return $this->url;
     }
 
-    public function setUrl($url): static
+    public function setUrl(string $url): static
     {
         $this->url = $url;
         return $this;
@@ -57,13 +55,9 @@ class File
         return $this->folder;
     }
 
-    public function setFolder($folder): void
+    public function setFolder(Folder $folder): static
     {
         $this->folder = $folder;
-    }
-
-    public function getBasename(): array|string
-    {
-        return pathinfo($this->getName(), PATHINFO_FILENAME);
+        return $this;
     }
 }

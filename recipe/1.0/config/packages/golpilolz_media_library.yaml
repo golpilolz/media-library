@@ -1,11 +1,4 @@
 golpilolz_media_library:
-    # Public path where the library files are served
-    assets_path: /assets/golpilolzmedialibrary
-    # Name of the root folder shown in the popup
-    root_folder: /library
-    include_assets: true
-    include_bootstrap: true
-    include_jQuery: true
     # Drag & drop uploads (POST /media-library/upload). Folders are created with POST /media-library/folders.
     # Both endpoints validate their input (symfony/serializer + symfony/validator): invalid requests get a 400/415/422.
     # upload_dir: '%kernel.project_dir%/public/uploads/media-library'

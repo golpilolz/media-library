@@ -30,6 +30,12 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[Route('/media-library', name: 'golpilolz_media-library_')]
 class MediaLibraryController extends AbstractController
 {
+    public function __construct(
+        #[Autowire(param: 'golpilolz_medialibrary.upload_dir')] private readonly string $uploadDir,
+        #[Autowire(param: 'golpilolz_medialibrary.upload_path')] private readonly string $uploadPath,
+    ) {
+    }
+
     /**
      * Every folder with its files, for the popup. A file's `size` (bytes) and, for an image, `width` and
      * `height` (pixels) are read from the stored file when its URL is under `upload_path`, null otherwise.
@@ -40,25 +46,21 @@ class MediaLibraryController extends AbstractController
     public function foldersAction(
         Request $request,
         FolderRepository $folderRepository,
-        #[Autowire(param: 'golpilolz_medialibrary.upload_dir')] string $uploadDir,
-        #[Autowire(param: 'golpilolz_medialibrary.upload_path')] string $uploadPath,
         #[MapQueryParameter] bool $files = true,
     ): JsonResponse {
         $json = [];
 
         foreach ($files ? $folderRepository->findAllWithFiles() : $folderRepository->findAll() as $folder) {
-            $parent = $folder->getParent();
-
             $item = [
                 'id' => $folder->getId(),
                 'type' => 'folder',
                 'name' => $folder->getName(),
-                'parent' => $parent instanceof Folder ? $parent->getId() : $parent,
+                'parent' => $folder->getParent()?->getId() ?? 0,
                 'active' => false,
                 'open' => false,
             ];
             if ($files) {
-                $item['files'] = $this->filesJson($request, $folder, $uploadDir, $uploadPath);
+                $item['files'] = $this->filesJson($request, $folder);
             }
             $json[] = $item;
         }
@@ -76,24 +78,19 @@ class MediaLibraryController extends AbstractController
         Request $request,
         #[MapQueryParameter(options: ['min_range' => 1])] int $folder,
         FolderRepository $folderRepository,
-        #[Autowire(param: 'golpilolz_medialibrary.upload_dir')] string $uploadDir,
-        #[Autowire(param: 'golpilolz_medialibrary.upload_path')] string $uploadPath,
     ): JsonResponse {
         $entity = $folderRepository->find($folder);
         if (!$entity instanceof Folder) {
-            return $this->uploadError('Unknown folder.');
+            return $this->error('Unknown folder.');
         }
 
-        return new JsonResponse([
-            'result' => 'success',
-            'files' => $this->filesJson($request, $entity, $uploadDir, $uploadPath),
-        ]);
+        return $this->success(['files' => $this->filesJson($request, $entity)]);
     }
 
     /**
      * @return list<array{id: int, name: string, url: string, size: ?int, width: ?int, height: ?int}>
      */
-    private function filesJson(Request $request, Folder $folder, string $uploadDir, string $uploadPath): array
+    private function filesJson(Request $request, Folder $folder): array
     {
         $json = [];
         foreach ($folder->getFiles() as $file) {
@@ -101,7 +98,7 @@ class MediaLibraryController extends AbstractController
                 'id' => $file->getId(),
                 'name' => $file->getName(),
                 'url' => $this->publicUrl($request, $file),
-                ...$this->storedDetails($file, $uploadDir, $uploadPath),
+                ...$this->storedDetails($this->storedPath($file->getUrl())),
             ];
         }
 
@@ -122,7 +119,7 @@ class MediaLibraryController extends AbstractController
         if (!in_array($payload->parent, [null, 0], true)) {
             $parent = $folderRepository->find($payload->parent);
             if (!$parent instanceof Folder) {
-                return $this->uploadError('Unknown parent folder.');
+                return $this->error('Unknown parent folder.');
             }
         }
 
@@ -132,7 +129,7 @@ class MediaLibraryController extends AbstractController
         $entityManager->persist($folder);
         $entityManager->flush();
 
-        return new JsonResponse(['result' => 'success', 'id' => $folder->getId()], Response::HTTP_CREATED);
+        return $this->success(['id' => $folder->getId()], Response::HTTP_CREATED);
     }
 
     /**
@@ -147,13 +144,13 @@ class MediaLibraryController extends AbstractController
     ): JsonResponse {
         $folder = $folderRepository->find($payload->folder);
         if (!$folder instanceof Folder) {
-            return $this->uploadError('Unknown folder.');
+            return $this->error('Unknown folder.');
         }
 
         $folder->setName($payload->name);
         $entityManager->flush();
 
-        return new JsonResponse(['result' => 'success']);
+        return $this->success();
     }
 
     /**
@@ -169,13 +166,13 @@ class MediaLibraryController extends AbstractController
     ): JsonResponse {
         $file = $fileRepository->find($payload->file);
         if (!$file instanceof File) {
-            return $this->uploadError('Unknown file.');
+            return $this->error('Unknown file.');
         }
 
         $file->setName($payload->name);
         $entityManager->flush();
 
-        return new JsonResponse(['result' => 'success']);
+        return $this->success();
     }
 
     /**
@@ -191,18 +188,18 @@ class MediaLibraryController extends AbstractController
     ): JsonResponse {
         $file = $fileRepository->find($payload->file);
         if (!$file instanceof File) {
-            return $this->uploadError('Unknown file.');
+            return $this->error('Unknown file.');
         }
 
         $folder = $folderRepository->find($payload->folder);
         if (!$folder instanceof Folder) {
-            return $this->uploadError('Unknown folder.');
+            return $this->error('Unknown folder.');
         }
 
         $file->setFolder($folder);
         $entityManager->flush();
 
-        return new JsonResponse(['result' => 'success']);
+        return $this->success();
     }
 
     /**
@@ -215,12 +212,10 @@ class MediaLibraryController extends AbstractController
         Request $request,
         #[MapQueryParameter(options: ['min_range' => 1])] int $file,
         FileRepository $fileRepository,
-        #[Autowire(param: 'golpilolz_medialibrary.upload_dir')] string $uploadDir,
-        #[Autowire(param: 'golpilolz_medialibrary.upload_path')] string $uploadPath,
     ): JsonResponse {
         $media = $fileRepository->find($file);
         if (!$media instanceof File) {
-            return $this->uploadError('Unknown file.');
+            return $this->error('Unknown file.');
         }
 
         $folders = [];
@@ -228,18 +223,18 @@ class MediaLibraryController extends AbstractController
             array_unshift($folders, $folder->getName());
         }
 
+        $path = $this->storedPath($media->getUrl());
         $info = [
             'id' => $media->getId(),
             'name' => $media->getName(),
             'url' => $this->publicUrl($request, $media),
             'path' => $folders,
             'extension' => strtolower(pathinfo($media->getUrl(), PATHINFO_EXTENSION)),
-            ...$this->storedDetails($media, $uploadDir, $uploadPath),
+            ...$this->storedDetails($path),
             'mimeType' => null,
             'modifiedAt' => null,
         ];
 
-        $path = $this->storedPath($media, $uploadDir, $uploadPath);
         if ($path !== null && is_file($path)) {
             $modifiedAt = filemtime($path);
             $info['modifiedAt'] = $modifiedAt === false ? null : date(\DATE_ATOM, $modifiedAt);
@@ -248,7 +243,7 @@ class MediaLibraryController extends AbstractController
             }
         }
 
-        return new JsonResponse(['result' => 'success', 'file' => $info]);
+        return $this->success(['file' => $info]);
     }
 
     /**
@@ -261,12 +256,10 @@ class MediaLibraryController extends AbstractController
         #[MapRequestPayload(acceptFormat: 'json')] DeleteFilePayload $payload,
         FileRepository $fileRepository,
         EntityManagerInterface $entityManager,
-        #[Autowire(param: 'golpilolz_medialibrary.upload_dir')] string $uploadDir,
-        #[Autowire(param: 'golpilolz_medialibrary.upload_path')] string $uploadPath,
     ): JsonResponse {
         $file = $fileRepository->find($payload->file);
         if (!$file instanceof File) {
-            return $this->uploadError('Unknown file.');
+            return $this->error('Unknown file.');
         }
 
         $url = $file->getUrl();
@@ -274,16 +267,17 @@ class MediaLibraryController extends AbstractController
         try {
             $entityManager->flush();
         } catch (ForeignKeyConstraintViolationException) {
-            return $this->uploadError('File is in use.', Response::HTTP_CONFLICT);
+            // The EntityManager is closed now: return right away.
+            return $this->error('File is in use.', Response::HTTP_CONFLICT);
         }
 
         // Only remove files the upload endpoint stored: a URL outside upload_path is left alone.
-        $path = $this->storedPath($url, $uploadDir, $uploadPath);
+        $path = $this->storedPath($url);
         if ($path !== null && is_file($path)) {
             @unlink($path);
         }
 
-        return new JsonResponse(['result' => 'success']);
+        return $this->success();
     }
 
     /**
@@ -300,48 +294,51 @@ class MediaLibraryController extends AbstractController
         #[MapRequestPayload(acceptFormat: 'form')] UploadPayload $payload,
         FolderRepository $folderRepository,
         EntityManagerInterface $entityManager,
-        #[Autowire(param: 'golpilolz_medialibrary.upload_dir')] string $uploadDir,
-        #[Autowire(param: 'golpilolz_medialibrary.upload_path')] string $uploadPath,
         #[Autowire(param: 'golpilolz_medialibrary.allowed_extensions')] array $allowedExtensions,
     ): JsonResponse {
         $folder = $folderRepository->find($payload->folder);
         if (!$folder instanceof Folder) {
-            return $this->uploadError('Unknown folder.');
+            return $this->error('Unknown folder.');
         }
 
         // The extension decides how the web server serves the file: only accept known ones.
         $extension = strtolower($file->getClientOriginalExtension());
-        if (!in_array($extension, array_map('strtolower', $allowedExtensions), true)) {
-            return $this->uploadError(sprintf('Extension "%s" is not allowed.', $extension), Response::HTTP_UNSUPPORTED_MEDIA_TYPE);
+        if (!in_array($extension, $allowedExtensions, true)) {
+            return $this->error(sprintf('Extension "%s" is not allowed.', $extension), Response::HTTP_UNSUPPORTED_MEDIA_TYPE);
         }
 
         $name = $file->getClientOriginalName();
         $basename = trim(preg_replace('/[^A-Za-z0-9_-]+/', '-', pathinfo($name, PATHINFO_FILENAME)), '-') ?: 'file';
         $filename = $basename . '.' . $extension;
-        for ($i = 1; file_exists($uploadDir . '/' . $filename); $i++) {
+        for ($i = 1; file_exists($this->uploadDir . '/' . $filename); $i++) {
             $filename = $basename . '-' . $i . '.' . $extension;
         }
 
         try {
-            $file->move($uploadDir, $filename);
+            $file->move($this->uploadDir, $filename);
         } catch (FileException $e) {
-            return $this->uploadError($e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
+            return $this->error($e->getMessage(), Response::HTTP_INTERNAL_SERVER_ERROR);
         }
 
         $media = new File();
         $media->setName($name);
-        $media->setUrl(trim($uploadPath, '/') . '/' . $filename);
+        $media->setUrl(trim($this->uploadPath, '/') . '/' . $filename);
         $media->setFolder($folder);
         $entityManager->persist($media);
-        $entityManager->flush();
+        try {
+            $entityManager->flush();
+        } catch (\Throwable $e) {
+            // Don't leave a stored file without its File row.
+            @unlink($this->uploadDir . '/' . $filename);
+            throw $e;
+        }
 
-        return new JsonResponse([
-            'result' => 'success',
+        return $this->success([
             'file' => [
                 'id' => $media->getId(),
                 'name' => $media->getName(),
                 'url' => $this->publicUrl($request, $media),
-                ...$this->storedDetails($media, $uploadDir, $uploadPath),
+                ...$this->storedDetails($this->storedPath($media->getUrl())),
                 'parent' => $folder->getId(),
             ],
         ]);
@@ -353,15 +350,14 @@ class MediaLibraryController extends AbstractController
     }
 
     /**
-     * Size in bytes and, for an image, dimensions in pixels of a stored file (see storedPath()).
+     * Size in bytes and, for an image, dimensions in pixels of a stored file (path from storedPath()).
      * Null when unknown: file outside `upload_path`, missing, or not an image for width/height.
      *
      * @return array{size: ?int, width: ?int, height: ?int}
      */
-    private function storedDetails(File $file, string $uploadDir, string $uploadPath): array
+    private function storedDetails(?string $path): array
     {
         $details = ['size' => null, 'width' => null, 'height' => null];
-        $path = $this->storedPath($file, $uploadDir, $uploadPath);
         if ($path === null || !is_file($path)) {
             return $details;
         }
@@ -380,19 +376,23 @@ class MediaLibraryController extends AbstractController
     /**
      * Local path of a file the upload endpoint stored (URL directly under `upload_path`), or null.
      */
-    private function storedPath(File|string $file, string $uploadDir, string $uploadPath): ?string
+    private function storedPath(string $url): ?string
     {
-        $url = $file instanceof File ? $file->getUrl() : $file;
-        $prefix = trim($uploadPath, '/') . '/';
+        $prefix = trim($this->uploadPath, '/') . '/';
         if (!str_starts_with($url, $prefix)) {
             return null;
         }
         $filename = substr($url, strlen($prefix));
 
-        return $filename !== '' && $filename === basename($filename) ? $uploadDir . '/' . $filename : null;
+        return $filename !== '' && $filename === basename($filename) ? $this->uploadDir . '/' . $filename : null;
     }
 
-    private function uploadError(string $message, int $status = Response::HTTP_BAD_REQUEST): JsonResponse
+    private function success(array $data = [], int $status = Response::HTTP_OK): JsonResponse
+    {
+        return new JsonResponse(['result' => 'success', ...$data], $status);
+    }
+
+    private function error(string $message, int $status = Response::HTTP_BAD_REQUEST): JsonResponse
     {
         return new JsonResponse(['result' => 'error', 'message' => $message], $status);
     }

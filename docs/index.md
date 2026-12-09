@@ -36,9 +36,6 @@ Generate the tables with `make:migration` and `doctrine:migrations:migrate`.
 
 | Key | Default | Description |
 |---|---|---|
-| `assets_path` | `/assets/golpilolzmedialibrary` | Public path of library assets |
-| `root_folder` | – | Root folder label |
-| `include_assets`, `include_bootstrap`, `include_jQuery` | – | Toggle bundled front-end assets |
 | `theme` | `default` | Default widget theme (see [Themes](#themes)) |
 | `upload_dir` | `%kernel.project_dir%/public/uploads/media-library` | Where uploaded files are stored |
 | `upload_path` | `uploads/media-library` | Public path of `upload_dir`, relative to the web root |
