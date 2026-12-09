@@ -1,5 +1,7 @@
 # golpilolz/media-library
 
+[![CI](https://github.com/golpilolz/media-library/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/golpilolz/media-library/actions/workflows/ci.yml)
+
 Media library for Symfony forms: a form type opens a popup (Stimulus controller) to browse
 folders and pick a file stored through Doctrine.
 
