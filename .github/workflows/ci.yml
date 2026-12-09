@@ -65,4 +65,8 @@ jobs:
 
       # assets/dist is committed (AssetMapper serves it): it must match the sources.
       - name: Check that dist/ is up to date
-        run: git diff --exit-code -- dist || { echo "::error::assets/dist is stale: run npm run build && npm run build:css and commit dist/"; exit 1; }
+        run: |
+          git diff --exit-code -- dist || {
+            echo "::error::assets/dist is stale: run npm run build && npm run build:css and commit dist/"
+            exit 1
+          }
