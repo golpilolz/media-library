@@ -25,6 +25,7 @@ use Symfony\Component\HttpKernel\Attribute\MapQueryParameter;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\HttpKernel\Attribute\MapUploadedFile;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\String\Slugger\SluggerInterface;
 use Symfony\Component\Validator\Constraints as Assert;
 
 #[Route('/media-library', name: 'golpilolz_media-library_')]
@@ -33,6 +34,7 @@ class MediaLibraryController extends AbstractController
     public function __construct(
         #[Autowire(param: 'golpilolz_medialibrary.upload_dir')] private readonly string $uploadDir,
         #[Autowire(param: 'golpilolz_medialibrary.upload_path')] private readonly string $uploadPath,
+        private readonly SluggerInterface $slugger,
     ) {
     }
 
@@ -53,11 +55,8 @@ class MediaLibraryController extends AbstractController
         foreach ($files ? $folderRepository->findAllWithFiles() : $folderRepository->findAll() as $folder) {
             $item = [
                 'id' => $folder->getId(),
-                'type' => 'folder',
                 'name' => $folder->getName(),
                 'parent' => $folder->getParent()?->getId() ?? 0,
-                'active' => false,
-                'open' => false,
             ];
             if ($files) {
                 $item['files'] = $this->filesJson($request, $folder);
@@ -308,7 +307,7 @@ class MediaLibraryController extends AbstractController
         }
 
         $name = $file->getClientOriginalName();
-        $basename = trim(preg_replace('/[^A-Za-z0-9_-]+/', '-', pathinfo($name, PATHINFO_FILENAME)), '-') ?: 'file';
+        $basename = $this->slugger->slug(pathinfo($name, PATHINFO_FILENAME))->toString() ?: 'file';
         $filename = $basename . '.' . $extension;
         for ($i = 1; file_exists($this->uploadDir . '/' . $filename); $i++) {
             $filename = $basename . '-' . $i . '.' . $extension;

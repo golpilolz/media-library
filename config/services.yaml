@@ -7,7 +7,6 @@ services:
     Golpilolz\MediaLibrary\:
         resource: '../src/'
         exclude:
-            - '../src/DependencyInjection/'
             - '../src/Dto/'
             - '../src/Entity/'
             - '../src/GolpilolzMediaLibrary.php'
