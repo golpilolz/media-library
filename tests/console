@@ -1,0 +1,12 @@
+#!/usr/bin/env php
+<?php
+
+// Console of the CI app (tests/App/Kernel.php): tests/console lint:container, etc.
+
+use Golpilolz\MediaLibrary\Tests\App\Kernel;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
+
+require dirname(__DIR__).'/vendor/autoload.php';
+
+$kernel = new Kernel('test', true);
+exit((new Application($kernel))->run());

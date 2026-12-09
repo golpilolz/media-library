@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  php:
+    name: PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Symfony 8 needs PHP 8.4+: 8.3 resolves Symfony 7.4, 8.5 the latest Symfony 8.
+        php: ['8.3', '8.5']
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo_sqlite
+          coverage: none
+
+      - run: composer validate --strict
+
+      # A library has no lock file: resolve the newest versions this PHP allows.
+      - run: composer update --no-interaction --no-progress
+
+      - name: Lint PHP files
+        run: find src config tests -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      # Boot a minimal app with the bundle (tests/App/Kernel.php, SQLite).
+      - run: tests/console lint:container
+      - run: tests/console lint:twig templates
+      - run: tests/console doctrine:schema:validate --skip-sync
+      - run: tests/console debug:router | grep golpilolz_media-library_
+
+  assets:
+    name: Front-end build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: assets
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: assets/package-lock.json
+
+      - run: npm ci
+      - run: npm run build
+      - run: npm run build:css
+
+      # assets/dist is committed (AssetMapper serves it): it must match the sources.
+      - name: Check that dist/ is up to date
+        run: git diff --exit-code -- dist || { echo "::error::assets/dist is stale: run npm run build && npm run build:css and commit dist/"; exit 1; }
